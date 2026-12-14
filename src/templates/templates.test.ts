@@ -12,6 +12,13 @@ import {
 } from "./templates";
 
 describe("built-in project templates", () => {
+    it("uses 7.5 mm for the default trailing arm bushing deflection on creation and reset", () => {
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        expect(project.rearHub.trailingArmBushingMaxDeflectionMm).toBe(7.5);
+        project.rearHub.trailingArmBushingMaxDeflectionMm = 12;
+        expect(resetProjectToTemplate(project, DEFAULT_TEMPLATE_KEY).rearHub.trailingArmBushingMaxDeflectionMm).toBe(7.5);
+    });
+
     it("loads the default template as the current project format", () => {
         expect(listProjectTemplates()).toContainEqual({key: DEFAULT_TEMPLATE_KEY, name: "Default"});
         expect(createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "New project", "new-id")).toEqual({
@@ -82,6 +89,8 @@ describe("built-in project templates", () => {
                 toeArmOuterMountHeightOffsetMm: 0,
                 toeArmOuterMountForwardOffsetMm: 200,
                 toeArmOuterMountLateralOffsetMm: 10,
+                rearHubHeightMm: 60,
+                rearHubSpacingMm: 150,
                 trailingArmLengthMm: 470,
                 trailingArmMountHeightMm: 308,
                 trailingArmMountWidthMm: 1040,

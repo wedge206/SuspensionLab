@@ -82,14 +82,14 @@
     "toeArmOuterMountForwardOffsetMm": 220,
     "toeArmOuterMountLateralOffsetMm": 0,
     "rearHubHeightMm": 60,
-    "rearHubSpacingMm": 94,
+    "rearHubSpacingMm": 150,
     "trailingArmLengthMm": 430,
     "trailingArmMountHeightMm": 250,
     "trailingArmMountWidthMm": 1070,
     "trailingArmMountForwardOffsetMm": 650,
     "trailingArmLateralOffsetMm": 0,
     "trailingArmHeightMm": 0,
-    "trailingArmBushingMaxDeflectionMm": 10,
+    "trailingArmBushingMaxDeflectionMm": 7.5,
     "trailingArmTwistLimitDeg": 100,
     "trailingArmBendingLimitDeg": 100
   }

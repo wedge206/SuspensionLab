@@ -44,6 +44,7 @@ describe("rear hub solver", () => {
 
     it("keeps the hub and trailing arm one rigid body through travel, with every arm at its length", () => {
         const value = project();
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 10;
         const spec = rearHubSideSpec(value, 0);
         const expected = rigidDistances(solveRearHubSide(value, 0, 0));
         for (const vertical of [-150, -100, -50, 0, 50, 100, 150]) {
@@ -58,6 +59,7 @@ describe("rear hub solver", () => {
 
     it("lets the arm tip deflect only vertically, within the max deflection", () => {
         const value = project();
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 10;
         const spec = rearHubSideSpec(value, 0);
         for (const vertical of [-150, -80, -20, 20, 80, 150]) {
             const side = solveRearHubSide(value, 0, vertical);
@@ -71,6 +73,7 @@ describe("rear hub solver", () => {
 
     it("derives the forward position from the height and pitches the hub as the wheel moves", () => {
         const value = project();
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 10;
         const lower = solveRearHubSide(value, 0, -150);
         const upper = solveRearHubSide(value, 0, 150);
         expect(upper.main[2] - lower.main[2]).toBeCloseTo(300, 7);
@@ -81,6 +84,7 @@ describe("rear hub solver", () => {
 
     it("moves the pose smoothly along the travel path", () => {
         const value = project();
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 10;
         let previous = solveRearHubSide(value, 0, -150);
         for (let vertical = -145; vertical <= 150; vertical += 5) {
             const side = solveRearHubSide(value, 0, vertical);
@@ -94,8 +98,10 @@ describe("rear hub solver", () => {
         const value = project();
         const reachable = (vertical: number) => rearPositionReachable(value, 0, {verticalMm: vertical, longitudinalMm: 0});
         expect(reachable(0)).toBe(true);
-        expect(reachable(150)).toBe(true);
-        expect(reachable(-150)).toBe(true);
+        expect(reachable(100)).toBe(true);
+        expect(reachable(-100)).toBe(true);
+        expect(reachable(150)).toBe(false);
+        expect(reachable(-150)).toBe(false);
         expect(reachable(250)).toBe(false);
         expect(reachable(-250)).toBe(false);
         expect(reachable(900)).toBe(false);
@@ -122,8 +128,8 @@ describe("rear hub solver", () => {
             current = acceptedRearPosition(value, 0, {verticalMm: 2000, longitudinalMm: 0});
             expect(rearPositionReachable(value, 0, current)).toBe(true);
         }
-        expect(current.verticalMm).toBeGreaterThan(150);
-        expect(current.verticalMm).toBeLessThan(250);
+        expect(current.verticalMm).toBeGreaterThan(100);
+        expect(current.verticalMm).toBeLessThan(150);
         expect(current.longitudinalMm).toBeCloseTo(solveRearHubSide(value, 0, current.verticalMm).longitudinalOffsetMm, 7);
     });
 });

@@ -47,7 +47,7 @@ describe("UI composition", () => {
         expect(page).toContain(renderToolbar());
         expect(page).toContain(renderSidebar());
         expect(page).toContain(renderAlignmentPanel());
-        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
+        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "tab-settings", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
             expect(page.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
         }
         expect(page).toMatch(/id="show-scrub-geometry"[\s\S]*id="show-tick-marks" type="checkbox" checked/);
@@ -89,12 +89,14 @@ describe("UI composition", () => {
             expect(rows![index].match(/<svg\b/g)).toHaveLength(2);
             expect(rows![index]).toContain(`help-${icon}-icon`);
         }
+        expect(rows![0]).toContain('transform="rotate(90 12 12)"');
+        expect(rows![2]).toContain('M7 10h6M10 7v6');
     });
 
     it("renders every registered control once with its label, hint and numeric attributes", () => {
         const page = renderSidebar();
         expect(page).toContain("<h1>Suspension Parameters</h1>");
-        expect(page).toMatch(/<div class="sidebar-pinned">[\s\S]*<h1>Suspension Parameters<\/h1>[\s\S]*data-tab="front"[\s\S]*data-tab="rear"[\s\S]*data-tab="both"[\s\S]*<\/div>\s*<div class="tabs-content">/);
+        expect(page).toMatch(/<div class="sidebar-pinned">[\s\S]*<h1>Suspension Parameters<\/h1>[\s\S]*data-tab="front"[\s\S]*data-tab="rear"[\s\S]*data-tab="both"[\s\S]*data-tab="settings"[\s\S]*<\/div>\s*<div class="tabs-content">/);
         const controls = allProjectFields.flatMap(({definition}) => definition.ui ? [definition.ui] : []);
         expect(new Set(controls.map(({id}) => id)).size).toBe(controls.length);
         for (const {id, label, hint, unit, min, step} of controls) {
@@ -134,6 +136,17 @@ describe("UI composition", () => {
         expect(frontPane).not.toContain("<h2>Wheel &amp; Tire</h2>");
         expect(rearPane).not.toContain("<h2>Wheel &amp; Tire</h2>");
         expect(bothPane).toContain("<h2>Wheel &amp; Tire</h2>");
+
+        const settingsPane = sidebar.split('id="tab-settings"')[1].split("</div>")[0];
+        const frontOptions = settingsPane.match(/<select id="front-suspension-type">([\s\S]*?)<\/select>/)?.[1];
+        const rearOptions = settingsPane.match(/<select id="rear-suspension-type">([\s\S]*?)<\/select>/)?.[1];
+        expect(frontOptions).toContain('<option value="mac-strut" selected>Mac Strut</option>');
+        expect(frontOptions).toContain('<option value="double-wishbone" disabled>Double Wishbone</option>');
+        expect(frontOptions).toContain('<option value="revoknuckle-super-strut" disabled>RevoKnuckle/Super Strut</option>');
+        expect(rearOptions).toContain('<option value="multi-link" selected>Multi-Link</option>');
+        expect(rearOptions).toContain('<option value="torsion-beam" disabled>Torsion beam</option>');
+        expect(rearOptions).toContain('<option value="double-wishbone" disabled>Double Wishbone</option>');
+        expect(rearOptions).toContain('<option value="chapman-strut" disabled>Chapman Strut</option>');
     });
 
 

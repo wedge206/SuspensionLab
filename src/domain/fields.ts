@@ -785,7 +785,7 @@ export const projectFields = {
                 group: "rear-2",
                 order: 57,
                 label: "Trailing Arm Bushing Max Deflection",
-                hint: "How far the arm's chassis end can float from its mount in any direction (rubber bushing compliance)",
+                hint: "How far the bushing can deflect vertically from its center point (rubber bushing compliance)",
                 unit: "mm",
                 min: "0",
                 step: "0.5"

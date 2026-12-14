@@ -12,7 +12,7 @@ export function renderHelpDialog(): string {
       <ul class="help-controls">
         <li>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7v6a7 7 0 0 0 14 0V9a7 7 0 0 0-7-7Z"/><path d="M12 2v8M5 10h14"/><path class="help-icon-highlight" d="M6 9a6 6 0 0 1 5-6v6Z"/></svg>
-          <svg class="help-action-icon help-orbit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 6 4 2v5l-4 2-4-2V8l4-2ZM8 8l4 2 4-2M12 10v5"/><path d="M4 13c-1.5 1-2 2-1.5 3 1 2 5.5 2.5 10 1.5s8-3 8-5c0-1-1-1.8-2.5-2.2M18 7.5l.5 2.8 2.7-.5"/></svg>
+          <svg class="help-action-icon help-orbit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 6 4 2v5l-4 2-4-2V8l4-2ZM8 8l4 2 4-2M12 10v5"/><path d="M4 13c-1.5 1-2 2-1.5 3 1 2 5.5 2.5 10 1.5s8-3 8-5c0-1-1-1.8-2.5-2.2M18 7.5l.5 2.8 2.7-.5"/><path d="M4 13c-1.5 1-2 2-1.5 3 1 2 5.5 2.5 10 1.5s8-3 8-5c0-1-1-1.8-2.5-2.2M18 7.5l.5 2.8 2.7-.5" transform="rotate(90 12 12)"/></svg>
           <span>Left-drag &mdash; Orbit the view</span>
         </li>
         <li>

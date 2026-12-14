@@ -226,8 +226,8 @@ select {
 }
 
 .help-controls svg {
-    width: 26px;
-    height: 26px;
+    width: 36px;
+    height: 36px;
     flex: none;
     fill: none;
     stroke: currentColor;
@@ -431,6 +431,22 @@ h2 {
     font-family: var(--mono);
     font-size: 11px;
     text-align: right;
+}
+
+.suspension-setting {
+    display: grid;
+    gap: 8px;
+    padding: 14px 0;
+    border-bottom: 1px solid #e2e8f0;
+    color: #2d3748;
+    font-size: 12px;
+}
+
+.suspension-setting select {
+    width: 100%;
+    min-width: 0;
+    height: 35px;
+    padding: 0 10px;
 }
 
 .dimension-input input:focus, select:focus {

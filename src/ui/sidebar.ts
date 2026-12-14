@@ -68,6 +68,29 @@ export function renderBothSidebar(): string {
 `;
 }
 
+export function renderSettingsSidebar(): string {
+    return `          <div class="tab-pane" id="tab-settings">
+      <label class="suspension-setting" for="front-suspension-type">
+        <strong>Front Suspension</strong>
+        <select id="front-suspension-type">
+          <option value="mac-strut" selected>Mac Strut</option>
+          <option value="double-wishbone" disabled>Double Wishbone</option>
+          <option value="revoknuckle-super-strut" disabled>RevoKnuckle/Super Strut</option>
+        </select>
+      </label>
+      <label class="suspension-setting" for="rear-suspension-type">
+        <strong>Rear Suspension</strong>
+        <select id="rear-suspension-type">
+          <option value="multi-link" selected>Multi-Link</option>
+          <option value="torsion-beam" disabled>Torsion beam</option>
+          <option value="double-wishbone" disabled>Double Wishbone</option>
+          <option value="chapman-strut" disabled>Chapman Strut</option>
+        </select>
+      </label>
+          </div>
+`;
+}
+
 
 export function renderSidebar(): string {
     return `    <aside class="sidebar">
@@ -79,10 +102,11 @@ export function renderSidebar(): string {
           <button class="tab-button active" data-tab="front">Front</button>
           <button class="tab-button" data-tab="rear">Rear</button>
           <button class="tab-button" data-tab="both">Both</button>
+          <button class="tab-button" data-tab="settings">Settings</button>
         </div>
         </div>
         <div class="tabs-content">
-${renderFrontSidebar()}${renderRearSidebar()}${renderBothSidebar()}        </div>
+${renderFrontSidebar()}${renderRearSidebar()}${renderBothSidebar()}${renderSettingsSidebar()}        </div>
     </aside>
 `;
 }

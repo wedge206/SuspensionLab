@@ -685,6 +685,30 @@ export const projectFields = {
                 step: "1"
             }
         },
+        rearHubHeightMm: {constraint: "positive",
+            ui: {
+                id: "rear-hub-height",
+                group: "rear-1",
+                order: 50,
+                label: "Rear Hub Height",
+                hint: "Straight up from the midpoint between the main and toe arm outer mounts",
+                unit: "mm",
+                min: "1",
+                step: "1"
+            }
+        },
+        rearHubSpacingMm: {constraint: "positive",
+            ui: {
+                id: "rear-hub-spacing",
+                group: "rear-1",
+                order: 50,
+                label: "Rear Hub Spacing",
+                hint: "Outward distance from the hub height point to the hub centre",
+                unit: "mm",
+                min: "1",
+                step: "1"
+            }
+        },
         trailingArmLengthMm: {constraint: "positive",
             ui: {
                 id: "rear-trailing-arm-length",

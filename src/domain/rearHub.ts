@@ -10,13 +10,12 @@ import type {SuspensionProject, Vec3} from "./types";
  *
  * Each rear hub and its trailing arm are one rigid body. The main, toe and camber arms are
  * fixed-length links between that body and the chassis, and the trailing arm's tip is held at its
- * chassis mount by a rubber bushing that lets it float up to the bushing travel in any direction.
+ * chassis mount by a rubber bushing that lets it move only vertically, up to the bushing max deflection.
  *
- * A rigid body pinned at a point and held by three more rigid links has no freedom to move, so the
- * bushing compliance is what makes the suspension travel. For a driven main arm outer mount
- * position (the second coordinate follows from the main arm length) the toe and camber arm lengths
- * leave a one-parameter family of hub orientations. The solver takes the orientation that deflects
- * the bushing least and reports the position unreachable when even that exceeds the bushing travel.
+ * With the tip's forward and lateral position pinned, the toe and camber lengths and the main arm
+ * length leave one degree of freedom, which is the vertical drive. For each main arm outer mount
+ * height the forward position and hub orientation are solved; the height is reachable only while the
+ * tip's vertical deflection stays within the max deflection.
  */
 
 export type Mat3 = readonly [number, number, number, number, number, number, number, number, number];
@@ -43,7 +42,7 @@ export interface RearHubSideSolution {
     camber: Vec3;
     trailing: Vec3;
     trailingTip: Vec3;
-    // Distance the trailing arm tip floats from its chassis mount.
+    // Vertical distance the trailing arm tip floats from its chassis mount.
     bushingOffsetMm: number;
     rotation: Mat3;
 }
@@ -60,21 +59,18 @@ export interface RearHubSolution {
 
 export interface RearHubOffsets {
     verticalMm: [number, number];
-    longitudinalMm: [number, number];
 }
 
 const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const LENGTH_TOLERANCE_MM = 1e-9;
-const STEP_TOLERANCE_MM = 1e-8;
 const BUSHING_TOLERANCE_MM = 1e-6;
 const MAX_ITERATIONS = 60;
 const MAX_STEP_RAD = 0.35;
-const SINGULAR_RATIO = 1e-10;
 const INITIAL_CONTINUATION_MM = 8;
 const MAX_CONTINUATION_MM = 25;
 const MIN_CONTINUATION_MM = 0.02;
 const MAX_CONTINUATION_ROTATION_RAD = 0.2;
-const CACHE_LIMIT = 64;
+const MAX_STEP_MM = 25;
 
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -155,118 +151,104 @@ function sideSolution(spec: RearHubSideSpec, main: Vec3, rotation: Mat3): RearHu
         toe: hubPoint(main, rotation, spec.toeLocal),
         camber: hubPoint(main, rotation, spec.camberLocal),
         trailing: hubPoint(main, rotation, spec.trailingLocal),
-        bushingOffsetMm: Math.hypot(...subtract(trailingTip, spec.trailingMount)),
+        bushingOffsetMm: Math.abs(trailingTip[2] - spec.trailingMount[2]),
     };
 }
 
-/**
- * Gauss-Newton on the hub rotation. Every step satisfies the linearised toe and camber length
- * constraints exactly with the smallest rotation, then slides along the remaining free direction
- * to cut the trailing arm tip's distance to its mount. Fixed points are exactly the orientations
- * where the toe and camber arms have their lengths and the bushing deflection is stationary.
- */
-function refine(spec: RearHubSideSpec, main: Vec3, start: Mat3): Mat3 | null {
-    const links = [
-        {local: spec.toeLocal, anchor: spec.toeInner, length: spec.toeLengthMm},
-        {local: spec.camberLocal, anchor: spec.camberInner, length: spec.camberLengthMm},
+interface Pose {
+    x: number;
+    rotation: Mat3;
+}
+
+// Residuals of the four constraints that fix the pose at a given main arm outer mount height: the toe
+// and camber arm lengths, and the trailing arm tip's forward and lateral position at its chassis mount.
+function residualsAt(spec: RearHubSideSpec, side: 0 | 1, zMm: number, pose: Pose): number[] | null {
+    let main: Vec3;
+    try {
+        main = mainOuterPoint(spec, side, pose.x, zMm);
+    } catch (error) {
+        if (error instanceof GeometryError) return null;
+        throw error;
+    }
+    const tip = hubPoint(main, pose.rotation, spec.trailingTipLocal);
+    return [
+        Math.hypot(...subtract(hubPoint(main, pose.rotation, spec.toeLocal), spec.toeInner)) - spec.toeLengthMm,
+        Math.hypot(...subtract(hubPoint(main, pose.rotation, spec.camberLocal), spec.camberInner)) - spec.camberLengthMm,
+        tip[0] - spec.trailingMount[0],
+        tip[1] - spec.trailingMount[1],
     ];
-    let rotation = start;
+}
+
+function solveLinear4(matrix: number[][], rhs: number[]): number[] | null {
+    const a = matrix.map((row, index) => [...row, rhs[index]]);
+    for (let column = 0; column < 4; column += 1) {
+        let pivot = column;
+        for (let row = column + 1; row < 4; row += 1) if (Math.abs(a[row][column]) > Math.abs(a[pivot][column])) pivot = row;
+        if (Math.abs(a[pivot][column]) < 1e-12) return null;
+        [a[column], a[pivot]] = [a[pivot], a[column]];
+        for (let row = column + 1; row < 4; row += 1) {
+            const factor = a[row][column] / a[column][column];
+            for (let k = column; k < 5; k += 1) a[row][k] -= factor * a[column][k];
+        }
+    }
+    const result = [0, 0, 0, 0];
+    for (let row = 3; row >= 0; row -= 1) {
+        let sum = a[row][4];
+        for (let k = row + 1; k < 4; k += 1) sum -= a[row][k] * result[k];
+        result[row] = sum / a[row][row];
+    }
+    return result;
+}
+
+const apply4 = (pose: Pose, update: number[]): Pose => ({
+    x: pose.x + update[0],
+    rotation: orthonormalize(multiply(rotationFromVector([update[1], update[2], update[3]]), pose.rotation)),
+});
+
+/**
+ * Newton's method on the main arm outer mount's forward position and the hub rotation. The tip's
+ * forward and lateral position are pinned, so the four constraints determine the pose for each height.
+ */
+function refine(spec: RearHubSideSpec, side: 0 | 1, zMm: number, start: Pose): Pose | null {
+    const step = 1e-6;
+    let pose = start;
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
-        const residuals: number[] = [];
-        const rows: Vec3[] = [];
-        for (const link of links) {
-            const q = apply(rotation, link.local);
-            const d = subtract(add(main, q), link.anchor);
-            const distance = Math.hypot(...d);
-            if (distance < 1e-9) return null;
-            residuals.push(distance - link.length);
-            rows.push(cross(q, scale(d, 1 / distance)));
+        const base = residualsAt(spec, side, zMm, pose);
+        if (!base) return null;
+        if (Math.max(...base.map(Math.abs)) < LENGTH_TOLERANCE_MM) return pose;
+        const jacobian: number[][] = [[], [], [], []];
+        for (let column = 0; column < 4; column += 1) {
+            const probe = [0, 0, 0, 0];
+            probe[column] = step;
+            const shifted = residualsAt(spec, side, zMm, apply4(pose, probe));
+            if (!shifted) return null;
+            for (let row = 0; row < 4; row += 1) jacobian[row][column] = (shifted[row] - base[row]) / step;
         }
-        const [toeRow, camberRow] = rows;
-        const toeNorm = dot(toeRow, toeRow);
-        const camberNorm = dot(camberRow, camberRow);
-        const coupling = dot(toeRow, camberRow);
-        const gram = toeNorm * camberNorm - coupling ** 2;
-        if (!Number.isFinite(gram) || gram <= SINGULAR_RATIO * toeNorm * camberNorm) return null;
-        const toeWeight = (-residuals[0] * camberNorm + residuals[1] * coupling) / gram;
-        const camberWeight = (-residuals[1] * toeNorm + residuals[0] * coupling) / gram;
-        const particular = add(scale(toeRow, toeWeight), scale(camberRow, camberWeight));
-        const free = cross(toeRow, camberRow);
-        const tip = apply(rotation, spec.trailingTipLocal);
-        const deflection = add(subtract(add(main, tip), spec.trailingMount), cross(particular, tip));
-        const slope = cross(free, tip);
-        const slopeNorm = dot(slope, slope);
-        const along = slopeNorm > SINGULAR_RATIO * dot(free, free) * dot(tip, tip) ? -dot(slope, deflection) / slopeNorm : 0;
-        const step = add(particular, scale(free, along));
-        const magnitude = Math.hypot(...step);
-        if (!Number.isFinite(magnitude)) return null;
-        if (Math.max(...residuals.map(Math.abs)) < LENGTH_TOLERANCE_MM && magnitude * Math.hypot(...tip) < STEP_TOLERANCE_MM) {
-            return rotation;
-        }
-        const limited = magnitude > MAX_STEP_RAD ? scale(step, MAX_STEP_RAD / magnitude) : step;
-        rotation = orthonormalize(multiply(rotationFromVector(limited), rotation));
+        const update = solveLinear4(jacobian, base.map((value) => -value));
+        if (!update || !update.every(Number.isFinite)) return null;
+        const size = Math.max(Math.abs(update[0]) / MAX_STEP_MM, Math.hypot(update[1], update[2], update[3]) / MAX_STEP_RAD);
+        pose = apply4(pose, size > 1 ? update.map((value) => value / size) : update);
     }
-    return null;
+    const final = residualsAt(spec, side, zMm, pose);
+    return final && Math.max(...final.map(Math.abs)) < LENGTH_TOLERANCE_MM * 100 ? pose : null;
 }
 
-const SEED_ANGLES_RAD = [0, 0.5, -0.5, 1, -1];
-const SEEDS: Mat3[] = SEED_ANGLES_RAD.flatMap((yaw) => SEED_ANGLES_RAD.flatMap((pitch) => SEED_ANGLES_RAD.map(
-    (roll) => multiply(
-        rotationFromVector([0, 0, yaw]),
-        multiply(rotationFromVector([0, pitch, 0]), rotationFromVector([roll, 0, 0])),
-    ),
-)));
-
-// The neutral hub frame is tried first. Otherwise take the seed with the least bushing deflection,
-// preferring the orientation closest to neutral among equals.
-function seededSolution(spec: RearHubSideSpec, side: 0 | 1, xMm: number, zMm: number): RearHubSideSolution | null {
-    const main = mainOuterPoint(spec, side, xMm, zMm);
-    const neutral = refine(spec, main, IDENTITY);
-    const neutralSolution = neutral && sideSolution(spec, main, neutral);
-    if (neutralSolution && neutralSolution.bushingOffsetMm <= spec.bushingTravelMm + BUSHING_TOLERANCE_MM) return neutralSolution;
-    let best = neutralSolution;
-    for (const seed of SEEDS) {
-        const rotation = refine(spec, main, seed);
-        if (!rotation) continue;
-        const candidate = sideSolution(spec, main, rotation);
-        if (!best || candidate.bushingOffsetMm < best.bushingOffsetMm - BUSHING_TOLERANCE_MM ||
-            (candidate.bushingOffsetMm < best.bushingOffsetMm + BUSHING_TOLERANCE_MM &&
-                rotationAngleRad(rotation) < rotationAngleRad(best.rotation))) {
-            best = candidate;
-        }
-    }
-    return best;
+function poseSolution(spec: RearHubSideSpec, side: 0 | 1, zMm: number, pose: Pose): RearHubSideSolution {
+    return sideSolution(spec, mainOuterPoint(spec, side, pose.x, zMm), pose.rotation);
 }
 
-const seededCache = new Map<string, RearHubSideSolution | null>();
-
-function cachedSeededSolution(spec: RearHubSideSpec, side: 0 | 1, xMm: number, zMm: number): RearHubSideSolution | null {
-    const key = JSON.stringify([spec, side, xMm, zMm]);
-    if (seededCache.has(key)) return seededCache.get(key) ?? null;
-    const solution = seededSolution(spec, side, xMm, zMm);
-    if (seededCache.size >= CACHE_LIMIT) seededCache.delete(seededCache.keys().next().value as string);
-    seededCache.set(key, solution);
-    return solution;
-}
-
-// Follows the hub along a straight path in (longitudinal, vertical) travel space so the solution
-// stays on the branch of the static pose.
-function continueFrom(
-    spec: RearHubSideSpec, side: 0 | 1, from: RearHubSideSolution & {x: number; z: number}, toX: number, toZ: number,
-): RearHubSideSolution | null {
-    const length = Math.hypot(toX - from.x, toZ - from.z);
+// Follows the hub in height from the static pose so the solution stays on the static pose's branch.
+function continueFrom(spec: RearHubSideSpec, side: 0 | 1, fromZ: number, from: Pose, toZ: number): Pose | null {
+    const length = Math.abs(toZ - fromZ);
     let progress = 0;
     let stepMm = INITIAL_CONTINUATION_MM;
-    let rotation = from.rotation;
-    let main = from.main;
+    let pose = from;
     while (progress < length) {
         const next = Math.min(length, progress + stepMm);
-        const fraction = next / length;
-        const candidate = mainOuterPoint(spec, side, from.x + (toX - from.x) * fraction, from.z + (toZ - from.z) * fraction);
-        const solved = refine(spec, candidate, rotation);
-        if (solved && rotationAngleRad(solved, rotation) <= MAX_CONTINUATION_ROTATION_RAD) {
-            rotation = solved;
-            main = candidate;
+        const solved = refine(spec, side, fromZ + Math.sign(toZ - fromZ) * next, pose);
+        if (solved && rotationAngleRad(solved.rotation, pose.rotation) <= MAX_CONTINUATION_ROTATION_RAD &&
+            Math.abs(solved.x - pose.x) <= MAX_CONTINUATION_MM) {
+            pose = solved;
             progress = next;
             stepMm = Math.min(MAX_CONTINUATION_MM, stepMm * 1.5);
         } else {
@@ -274,29 +256,24 @@ function continueFrom(
             if (stepMm < MIN_CONTINUATION_MM) return null;
         }
     }
-    return sideSolution(spec, main, rotation);
+    return pose;
 }
 
+// The vertical drive fixes the whole pose; the forward position of the main arm outer mount is a result.
 export function solveRearHubSideFromSpec(
-    spec: RearHubSideSpec, side: 0 | 1, staticXMm: number, staticZMm: number, offsetXMm: number, offsetZMm: number,
-): RearHubSideSolution {
-    let staticPose: RearHubSideSolution | null = null;
-    try {
-        staticPose = cachedSeededSolution(spec, side, staticXMm, staticZMm);
-    } catch (error) {
-        if (!(error instanceof GeometryError)) throw error;
-    }
-    const targetX = staticXMm + offsetXMm;
+    spec: RearHubSideSpec, side: 0 | 1, staticXMm: number, staticZMm: number, offsetZMm: number,
+): RearHubSideSolution & {longitudinalOffsetMm: number} {
     const targetZ = staticZMm + offsetZMm;
-    let solution: RearHubSideSolution | null;
-    if (!staticPose) solution = cachedSeededSolution(spec, side, targetX, targetZ);
-    else if (offsetXMm === 0 && offsetZMm === 0) solution = staticPose;
-    else solution = continueFrom(spec, side, {...staticPose, x: staticXMm, z: staticZMm}, targetX, targetZ);
+    const staticPose = refine(spec, side, staticZMm, {x: staticXMm, rotation: IDENTITY});
+    const pose = staticPose && (offsetZMm === 0 ? staticPose : continueFrom(spec, side, staticZMm, staticPose, targetZ));
+    const solution = pose && poseSolution(spec, side, targetZ, pose);
     if (!solution || solution.bushingOffsetMm > spec.bushingTravelMm + BUSHING_TOLERANCE_MM) {
         throw new GeometryError("rearArmsUnreachable");
     }
-    return solution;
+    return {...solution, longitudinalOffsetMm: pose.x - staticXMm};
 }
+
+
 
 export function rearHubSideSpec(project: SuspensionProject, side: 0 | 1): RearHubSideSpec & {staticXMm: number; staticZMm: number} {
     const rear = project.rearSuspension;
@@ -337,20 +314,19 @@ export function rearHubSideSpec(project: SuspensionProject, side: 0 | 1): RearHu
 }
 
 export function solveRearHubSide(
-    project: SuspensionProject, side: 0 | 1, verticalOffsetMm: number, longitudinalOffsetMm: number,
-): RearHubSideSolution {
+    project: SuspensionProject, side: 0 | 1, verticalOffsetMm: number,
+): RearHubSideSolution & {longitudinalOffsetMm: number} {
     const {staticXMm, staticZMm, ...spec} = rearHubSideSpec(project, side);
-    return solveRearHubSideFromSpec(spec, side, staticXMm, staticZMm, longitudinalOffsetMm, verticalOffsetMm);
+    return solveRearHubSideFromSpec(spec, side, staticXMm, staticZMm, verticalOffsetMm);
 }
 
 export function solveRearHubs(
     project: SuspensionProject,
     offsets: RearHubOffsets = {
         verticalMm: [project.rearSuspension.leftVerticalOffsetMm, project.rearSuspension.rightVerticalOffsetMm],
-        longitudinalMm: [project.rearSuspension.leftLongitudinalOffsetMm, project.rearSuspension.rightLongitudinalOffsetMm],
     },
 ): RearHubSolution {
-    const sides = ([0, 1] as const).map((side) => solveRearHubSide(project, side, offsets.verticalMm[side], offsets.longitudinalMm[side]));
+    const sides = ([0, 1] as const).map((side) => solveRearHubSide(project, side, offsets.verticalMm[side]));
     const pair = <T>(pick: (side: RearHubSideSolution) => T): [T, T] => [pick(sides[0]), pick(sides[1])];
     return {
         mainOuterMounts: pair((side) => side.main),
@@ -364,5 +340,68 @@ export function solveRearHubs(
 }
 
 export function solveStaticRearHubs(project: SuspensionProject): RearHubSolution {
-    return solveRearHubs(project, {verticalMm: [0, 0], longitudinalMm: [0, 0]});
+    return solveRearHubs(project, {verticalMm: [0, 0]});
+}
+
+export interface RearHubWheelGeometry {
+    heightPoint: Vec3;
+    center: Vec3;
+    normal: Vec3;
+    circle: Vec3[];
+}
+
+/**
+ * Wheel mounting face of a rear hub. At the static pose the hub height point sits straight above the
+ * midpoint of the main and toe outer mounts, and the hub centre lies the hub spacing outward from it.
+ * Those points are fixed to the rigid hub, so they follow its rotation and translation.
+ */
+export function rearHubWheelGeometry(
+    solution: RearHubSolution,
+    staticSolution: RearHubSolution,
+    side: 0 | 1,
+    hubHeightMm: number,
+    hubSpacingMm: number,
+    diameterMm = 100,
+    segments = 48,
+): RearHubWheelGeometry {
+    const staticMain = staticSolution.mainOuterMounts[side];
+    const staticToe = staticSolution.toeOuterMounts[side];
+    const outward = staticMain[1] < 0 ? -1 : 1;
+    const main = solution.mainOuterMounts[side];
+    const rotation = solution.rotations[side];
+    const staticRotation = staticSolution.rotations[side];
+    const staticTranspose: Mat3 = [
+        staticRotation[0], staticRotation[3], staticRotation[6],
+        staticRotation[1], staticRotation[4], staticRotation[7],
+        staticRotation[2], staticRotation[5], staticRotation[8],
+    ];
+    const toWorld = (staticVector: Vec3): Vec3 => apply(rotation, apply(staticTranspose, staticVector));
+    const point = (staticVector: Vec3): Vec3 => {
+        const moved = toWorld(staticVector);
+        return [main[0] + moved[0], main[1] + moved[1], main[2] + moved[2]];
+    };
+    const heightOffset: Vec3 = [
+        (staticToe[0] - staticMain[0]) / 2, (staticToe[1] - staticMain[1]) / 2,
+        (staticToe[2] - staticMain[2]) / 2 + hubHeightMm,
+    ];
+    const heightPoint = point(heightOffset);
+    const center = point([heightOffset[0], heightOffset[1] + outward * hubSpacingMm, heightOffset[2]]);
+    const normal = toWorld([0, outward, 0]);
+    const tangent = toWorld([1, 0, 0]);
+    const bitangent: Vec3 = [
+        normal[1] * tangent[2] - normal[2] * tangent[1],
+        normal[2] * tangent[0] - normal[0] * tangent[2],
+        normal[0] * tangent[1] - normal[1] * tangent[0],
+    ];
+    const radius = diameterMm / 2;
+    const circle = Array.from({length: segments}, (_, index): Vec3 => {
+        const angle = 2 * Math.PI * index / segments;
+        const c = radius * Math.cos(angle), s = radius * Math.sin(angle);
+        return [
+            center[0] + c * tangent[0] + s * bitangent[0],
+            center[1] + c * tangent[1] + s * bitangent[1],
+            center[2] + c * tangent[2] + s * bitangent[2],
+        ];
+    });
+    return {heightPoint, center, normal, circle};
 }

@@ -78,10 +78,9 @@ describe("viewer kinematics behavior", () => {
         const geometryDispose = vi.spyOn(builder.rearTickMarks.geometry, "dispose");
         const materialDispose = vi.spyOn(builder.rearTickMarks.material, "dispose");
 
-        for (const [left, right, longitudinal] of [[0, 0, 0], [20, -20, 5], [-20, 20, -5], [0, 0, 0]]) {
+        for (const [left, right] of [[0, 0], [20, -20], [-20, 20], [0, 0]]) {
             project.rearSuspension.leftVerticalOffsetMm = left;
             project.rearSuspension.rightVerticalOffsetMm = right;
-            project.rearSuspension.leftLongitudinalOffsetMm = longitudinal;
             const snapshot = solveSuspension(project);
             builder.update(snapshot);
             expect(builder.rearTickMarks.visible).toBe(true);
@@ -116,7 +115,7 @@ describe("viewer kinematics behavior", () => {
                     // hub twist only rotates the tick about the arm axis
                     expect(tick.length()).toBeCloseTo(70, 3);
                     expect(tick.dot(direction)).toBeCloseTo(expected.dot(direction), 3);
-                    if (left === 0 && right === 0 && longitudinal === 0) {
+                    if (left === 0 && right === 0) {
                         expect(expected.distanceTo(new THREE.Vector3(0, 0, 70))).toBeLessThan(1e-8);
                     }
                 }
@@ -131,7 +130,7 @@ describe("viewer kinematics behavior", () => {
         builder.update(solveSuspension(project));
         builder.setRearTickMarksVisible(true);
         expect(builder.rearTickMarks.visible).toBe(false);
-        project.rearSuspension.mainArmLengthMm = 395;
+        project.rearSuspension.mainArmLengthMm = 400;
         builder.update(solveSuspension(project));
         expect(builder.rearTickMarks.visible).toBe(true);
         builder.dispose();
@@ -172,7 +171,7 @@ describe("viewer kinematics behavior", () => {
         const noticeCount = notices.mock.calls.length;
         builder.update(solveSuspension(project));
         expect(notices).toHaveBeenCalledTimes(noticeCount);
-        project.rearSuspension.mainArmLengthMm = 395;
+        project.rearSuspension.mainArmLengthMm = 400;
         project.steeringRack.tieRodLengthMm = 338;
         builder.update(solveSuspension(project));
         expect(builder.geometryStatus.hidden).toBe(true);
@@ -260,7 +259,7 @@ describe("viewer kinematics behavior", () => {
         expect(builder.rearOuterMountConnections.visible).toBe(false);
         expect(builder.rearCamberArms.visible).toBe(false);
         expect(builder.rearTrailingArms.visible).toBe(false);
-        project.rearSuspension.mainArmLengthMm = 395;
+        project.rearSuspension.mainArmLengthMm = 400;
         builder.update(solveSuspension(project));
         expect(builder.rearCamberArmOuterMounts.every((mount) => mount.visible)).toBe(true);
         expect(builder.rearHubFaces.visible).toBe(true);

@@ -7,7 +7,7 @@ import {
     wheelAlignmentMeasurements,
 } from "./coordinates";
 import {FRONT_GEOMETRY_ERROR_CODES, isGeometryError, REAR_GEOMETRY_ERROR_CODES} from "./geometryError";
-import {type RearHubSolution, solveRearHubs, solveStaticRearHubs} from "./rearHub";
+import {type RearHubSolution, type RearHubWheelGeometry, rearHubWheelGeometry, solveRearHubs, solveStaticRearHubs} from "./rearHub";
 import {STRUT_TRAVEL_TOLERANCE_MM, strutTravelViolation} from "./strutTravel";
 import type {SuspensionProject, Vec3} from "./types";
 
@@ -61,8 +61,7 @@ export function solveSuspension(project: SuspensionProject) {
         rearGeometryMessage = error.message;
     }
     if (rearSolution) {
-        if (rear.leftVerticalOffsetMm === 0 && rear.rightVerticalOffsetMm === 0 &&
-            rear.leftLongitudinalOffsetMm === 0 && rear.rightLongitudinalOffsetMm === 0) {
+        if (rear.leftVerticalOffsetMm === 0 && rear.rightVerticalOffsetMm === 0) {
             staticRearSolution = rearSolution;
         } else {
             try {
@@ -125,6 +124,14 @@ export function solveSuspension(project: SuspensionProject) {
         tireTreadCenter(trueHubFaces[0].center, trueHubFaces[0].normal, tire.wheelOffsetMm),
         tireTreadCenter(trueHubFaces[1].center, trueHubFaces[1].normal, tire.wheelOffsetMm),
     ];
+    const rearWheelFaces = rearSolution && staticRearSolution
+        ? ([0, 1] as const).map((side) => rearHubWheelGeometry(
+            rearSolution, staticRearSolution, side, hub.rearHubHeightMm, hub.rearHubSpacingMm,
+        )) as [RearHubWheelGeometry, RearHubWheelGeometry]
+        : null;
+    const rearTireCenters = rearWheelFaces && rearWheelFaces.map(
+        (face) => tireTreadCenter(face.center, face.normal, tire.wheelOffsetMm),
+    ) as [Vec3, Vec3];
     const tireDiameterMm = tireOverallDiameterMm(tire.wheelDiameterIn, tire.tireSectionWidthMm, tire.tireAspectRatio);
     const groundAxisPoints = points.ballJoint.map((point, index): Vec3 | null => {
         const span = topMounts[index][2] - point[2];
@@ -161,6 +168,7 @@ export function solveSuspension(project: SuspensionProject) {
         ground, points, rearMounts, toeArmMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, rearSolution,
         staticRearSolution, staticTrailingArms,
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
+        rearWheelFaces, rearTireCenters,
         tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, angleMarkers,
         strutOutOfRange,
         rackHousingWidthMm: rack.housingWidthMm, geometryMessage, geometryStatusKey,

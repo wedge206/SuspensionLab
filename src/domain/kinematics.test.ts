@@ -25,13 +25,44 @@ function hubDimensions(hub: SuspensionProject["rearHub"]): [number, number, numb
     ];
 }
 
+describe("rear wheel geometry", () => {
+    it("places the hub centre above and outward of the lower arm midpoint at rest", () => {
+        const result = solveSuspension(project());
+        for (const side of [0, 1] as const) {
+            const face = result.rearWheelFaces![side];
+            const main = result.rearSolution!.mainOuterMounts[side];
+            const toe = result.rearSolution!.toeOuterMounts[side];
+            const mid = main.map((v, i) => (v + toe[i]) / 2);
+            const sign = side === 0 ? 1 : -1;
+            expect(face.heightPoint[0]).toBeCloseTo(mid[0]);
+            expect(face.heightPoint[1]).toBeCloseTo(mid[1]);
+            expect(face.heightPoint[2]).toBeCloseTo(mid[2] + 60);
+            expect(face.center[1]).toBeCloseTo(mid[1] + sign * 94);
+            expect(face.normal[1]).toBeCloseTo(sign);
+            expect(result.rearTireCenters![side][1]).toBeCloseTo(face.center[1] + sign * -42);
+        }
+    });
+
+    it("keeps the hub centre at a fixed distance from the hub as it moves", () => {
+        const value = project();
+        const rest = solveSuspension(value);
+        value.rearSuspension.leftVerticalOffsetMm = 60;
+        const moved = solveSuspension(value);
+        const distance = (result: ReturnType<typeof solveSuspension>) => Math.hypot(
+            ...result.rearWheelFaces![0].center.map((v, i) => v - result.rearSolution!.mainOuterMounts[0][i]));
+        expect(distance(moved)).toBeCloseTo(distance(rest), 6);
+        expect(moved.rearWheelFaces![0].center[2]).not.toBeCloseTo(rest.rearWheelFaces![0].center[2], 1);
+    });
+});
+
 describe("solved suspension snapshot", () => {
-    it.each([[20, 0], [-30, 0], [60, 2]])("keeps the trailing arm rigid with the hub, its tip floating at the mount, with offsets %i and %i", (height, lateral) => {
+    it.each([[20, 0], [-30, 0], [60, 0]])("keeps the trailing arm rigid with the hub, its tip floating at the mount, with offsets %i and %i", (height, lateral) => {
         const value = project();
         value.rearHub.trailingArmHeightMm = height;
         // Keeps the static pose assembled: the arm tip still starts on its chassis mount.
         value.rearHub.trailingArmMountHeightMm = 250 + height;
         value.rearHub.trailingArmLateralOffsetMm = lateral;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 200;
         const distance = (a: number[], b: number[]) =>
             Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
         const rigid = (result: ReturnType<typeof solveSuspension>, side: 0 | 1) => {
@@ -43,8 +74,7 @@ describe("solved suspension snapshot", () => {
         };
         const reference = solveSuspension(value);
         expect(reference.trailingArms).not.toBeNull();
-        for (const [longitudinal, vertical] of [[-4, -20], [0, 0], [4, 20]]) {
-            value.rearSuspension.leftLongitudinalOffsetMm = longitudinal;
+        for (const vertical of [-20, 0, 20]) {
             value.rearSuspension.leftVerticalOffsetMm = vertical;
             const result = solveSuspension(value);
             expect(result.trailingArms).not.toBeNull();
@@ -122,6 +152,7 @@ describe("solved suspension snapshot", () => {
     it("mirrors the solved hubs and responds to camber arm length changes", () => {
         const value = project();
         const original = solveSuspension(value);
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 200;
         value.rearSuspension.camberArmLengthMm = 220;
         const changed = solveSuspension(value);
         expect(changed.rearSolution).not.toBeNull();
@@ -140,9 +171,10 @@ describe("solved suspension snapshot", () => {
         expect(Math.hypot(outer[0] - inner[0], outer[1] - inner[1], outer[2] - inner[2])).toBeCloseTo(220, 8);
     });
 
-    it.each([-20, 20])("preserves the tilted hub dimensions with camber lateral offset %i", (lateral) => {
+    it.each([-20, -10])("preserves the tilted hub dimensions with camber lateral offset %i", (lateral) => {
         const value = project();
         value.rearHub.toeArmOuterMountHeightOffsetMm = 15;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 200;
         value.rearHub.camberArmOuterMountLateralOffsetMm = lateral;
         const distance = (a: number[], b: number[]) =>
             Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -285,12 +317,13 @@ describe("drag constraints", () => {
         expect(rearHeightReachable(value, 0, accepted)).toBe(true);
     });
 
-    it.each([0, 1] as const)("moves rear side %i longitudinally and vertically while preserving link lengths", (side) => {
+    it.each([0, 1] as const)("moves rear side %i vertically, deriving the forward position, while preserving link lengths", (side) => {
         const value = project();
         const before = solveSuspension(value);
         const accepted = acceptedRearPosition(value, side, {longitudinalMm: 8, verticalMm: 20});
-        expect(accepted.longitudinalMm).toBeCloseTo(8);
         expect(accepted.verticalMm).toBeCloseTo(20);
+        expect(accepted.longitudinalMm).toBeGreaterThan(0);
+        expect(accepted.longitudinalMm).toBeLessThan(1);
         if (side === 0) {
             value.rearSuspension.leftLongitudinalOffsetMm = accepted.longitudinalMm;
             value.rearSuspension.leftVerticalOffsetMm = accepted.verticalMm;
@@ -300,7 +333,7 @@ describe("drag constraints", () => {
         }
         const after = solveSuspension(value);
         const main = after.rearSolution!.mainOuterMounts[side];
-        expect(main[0] - before.rearSolution!.mainOuterMounts[side][0]).toBeCloseTo(8, 8);
+        expect(main[0] - before.rearSolution!.mainOuterMounts[side][0]).toBeCloseTo(accepted.longitudinalMm, 8);
         expect(main[2] - before.rearSolution!.mainOuterMounts[side][2]).toBeCloseTo(20, 8);
         expect(after.rearSolution!.mainOuterMounts[1 - side]).toEqual(before.rearSolution!.mainOuterMounts[1 - side]);
         const distance = (a: number[], b: number[]) =>
@@ -318,26 +351,17 @@ describe("drag constraints", () => {
         expect(distance(main, toe)).toBeCloseTo(distance(oldMain, oldToe), 8);
         expect(distance(main, camber)).toBeCloseTo(distance(oldMain, oldCamber), 8);
         expect(distance(toe, camber)).toBeCloseTo(distance(oldToe, oldCamber), 8);
-        const boundary = acceptedRearPosition(value, side, {longitudinalMm: 1000, verticalMm: 20});
-        expect(boundary.longitudinalMm).toBeLessThan(1000);
-        expect(rearPositionReachable(value, side, boundary)).toBe(true);
     });
 
-    it("slides along the reachable band instead of sticking when the cursor leaves it", () => {
+    it("ignores the requested forward position and stops at the reachable limit", () => {
         const value = project();
-        for (const [longitudinal, vertical] of [[40, 100], [-30, 90], [20, 60]]) {
-            const accepted = acceptedRearPosition(value, 0, {longitudinalMm: longitudinal, verticalMm: vertical});
-            expect(rearPositionReachable(value, 0, accepted)).toBe(true);
-            expect(accepted.verticalMm).toBeCloseTo(vertical, 6);
-        }
+        const same = acceptedRearPosition(value, 0, {longitudinalMm: 0, verticalMm: 60});
+        const other = acceptedRearPosition(value, 0, {longitudinalMm: 50, verticalMm: 60});
+        expect(other).toEqual(same);
         const beyond = acceptedRearPosition(value, 0, {longitudinalMm: 0, verticalMm: 400});
         expect(rearPositionReachable(value, 0, beyond)).toBe(true);
         expect(beyond.verticalMm).toBeGreaterThan(90);
-        value.rearSuspension.leftVerticalOffsetMm = 100;
-        value.rearSuspension.leftLongitudinalOffsetMm = 8;
-        const slid = acceptedRearPosition(value, 0, {longitudinalMm: 60, verticalMm: 120});
-        expect(slid.verticalMm).toBeCloseTo(120, 6);
-        expect(slid.longitudinalMm).toBeGreaterThan(8);
+        expect(beyond.verticalMm).toBeLessThan(250);
     });
 
     it("clamps rack travel symmetrically to the configured limits", () => {

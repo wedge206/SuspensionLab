@@ -73,7 +73,7 @@ export interface RearDragOffset {
 
 export function rearPositionReachable(project: SuspensionProject, index: 0 | 1, offset: RearDragOffset): boolean {
     try {
-        solveRearHubSide(project, index, offset.verticalMm, offset.longitudinalMm);
+        solveRearHubSide(project, index, offset.verticalMm);
         return true;
     } catch (error) {
         if (isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) return false;
@@ -89,69 +89,43 @@ export function rearHeightReachable(project: SuspensionProject, index: 0 | 1, of
     });
 }
 
-const SLIDE_SEARCH_MM = 60;
-const SLIDE_STEP_MM = 3;
 // Bounds the work for one pointer event; later events continue toward the cursor.
 const MAX_DRAG_STEP_MM = 100;
 
-// Nearest reachable longitudinal position at a given height, or null when that height has none nearby.
-function nearestReachableLongitudinal(
-    project: SuspensionProject, index: 0 | 1, verticalMm: number, longitudinalMm: number,
-): number | null {
-    const reachable = (x: number) => rearPositionReachable(project, index, {verticalMm, longitudinalMm: x});
-    if (reachable(longitudinalMm)) return longitudinalMm;
-    for (let distance = SLIDE_STEP_MM; distance <= SLIDE_SEARCH_MM; distance += SLIDE_STEP_MM) {
-        for (const direction of [1, -1]) {
-            const hit = longitudinalMm + direction * distance;
-            if (!reachable(hit)) continue;
-            let valid = hit;
-            let invalid = hit - direction * SLIDE_STEP_MM;
-            for (let iteration = 0; iteration < 20; iteration += 1) {
-                const middle = (valid + invalid) / 2;
-                if (reachable(middle)) valid = middle;
-                else invalid = middle;
-            }
-            return valid;
-        }
-    }
-    return null;
-}
-
-// Moves toward the requested position; when it is unreachable, slides along the edge of the reachable
-// region (the hub's range is a narrow band) instead of stopping at the first blocked point.
+// The hub's forward position follows from its height, so only the vertical request matters. When the
+// requested height is unreachable the drag stops at the edge of the reachable range.
 export function acceptedRearPosition(project: SuspensionProject, index: 0 | 1, requested: RearDragOffset): RearDragOffset {
     const rear = project.rearSuspension;
-    const current: RearDragOffset = index === 0
-        ? {verticalMm: rear.leftVerticalOffsetMm, longitudinalMm: rear.leftLongitudinalOffsetMm}
-        : {verticalMm: rear.rightVerticalOffsetMm, longitudinalMm: rear.rightLongitudinalOffsetMm};
+    const current = index === 0 ? rear.leftVerticalOffsetMm : rear.rightVerticalOffsetMm;
     const reach = rear.mainArmLengthMm * 0.9;
     const minHeight = rear.mainArmInnerMountHeightMm - reach - project.rearHub.mainArmOuterMountStaticHeightMm;
     const maxHeight = rear.mainArmInnerMountHeightMm + reach - project.rearHub.mainArmOuterMountStaticHeightMm;
-    const clamp = (value: number, around: number) => Math.max(around - MAX_DRAG_STEP_MM, Math.min(around + MAX_DRAG_STEP_MM, value));
-    const clamped = {
-        verticalMm: Math.max(minHeight, Math.min(maxHeight, clamp(requested.verticalMm, current.verticalMm))),
-        longitudinalMm: clamp(requested.longitudinalMm, current.longitudinalMm),
+    const target = Math.max(minHeight, Math.min(maxHeight,
+        Math.max(current - MAX_DRAG_STEP_MM, Math.min(current + MAX_DRAG_STEP_MM, requested.verticalMm))));
+    const longitudinalAt = (vertical: number): number | null => {
+        try {
+            return solveRearHubSide(project, index, vertical).longitudinalOffsetMm;
+        } catch (error) {
+            if (isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) return null;
+            throw error;
+        }
     };
-    const at = (vertical: number): RearDragOffset | null => {
-        const longitudinal = nearestReachableLongitudinal(project, index, vertical, clamped.longitudinalMm);
-        return longitudinal === null ? null : {verticalMm: vertical, longitudinalMm: longitudinal};
-    };
-    const direct = at(clamped.verticalMm);
-    if (direct) return direct;
+    const direct = longitudinalAt(target);
+    if (direct !== null) return {verticalMm: target, longitudinalMm: direct};
     let valid = 0;
     let invalid = 1;
-    let best: RearDragOffset = current;
-    for (let iteration = 0; iteration < 14; iteration += 1) {
+    let best: RearDragOffset = {verticalMm: current, longitudinalMm: longitudinalAt(current) ?? 0};
+    for (let iteration = 0; iteration < 20; iteration += 1) {
         const middle = (valid + invalid) / 2;
-        const found = at(current.verticalMm + (clamped.verticalMm - current.verticalMm) * middle);
-        if (found) {
+        const vertical = current + (target - current) * middle;
+        const found = longitudinalAt(vertical);
+        if (found !== null) {
             valid = middle;
-            best = found;
+            best = {verticalMm: vertical, longitudinalMm: found};
         } else invalid = middle;
     }
     return best;
 }
-
 export function acceptedRearPositionAlongLine(
     project: SuspensionProject, index: 0 | 1, requested: RearDragOffset,
 ): RearDragOffset {

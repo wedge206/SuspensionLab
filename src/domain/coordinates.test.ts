@@ -763,6 +763,8 @@ describe("front lower control arm pickup points", () => {
                 trailingArmLateralOffsetMm: 0,
                 trailingArmBushingMaxDeflectionMm: 10,
                 trailingArmHeightMm: 10,
+                rearHubHeightMm: 60,
+                rearHubSpacingMm: 94,
             },
         };
 

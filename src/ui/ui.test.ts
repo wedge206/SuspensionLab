@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createProjectFromTemplate, DEFAULT_TEMPLATE_KEY} from "../templates/templates";
 import {allProjectFields, getFieldValue} from "../domain/fields";
 import {validateProject} from "../domain/project";
+import {solveSuspension} from "../domain/kinematics";
 import * as persistence from "../persistence/projects";
 import {getUiElements} from "./elements";
 import {bindHelp} from "./helpDialog";
@@ -53,6 +54,8 @@ describe("UI composition", () => {
 
     it("places the theme selector immediately before Reset", () => {
         const toolbar = renderToolbar();
+        expect(toolbar).toMatch(/id="reset-height"[^>]*>Reset Height<\/button>\s*<button[^>]*id="reset-steering"/);
+        expect(toolbar).toMatch(/id="reset-steering"[^>]*>Reset Steering<\/button>\s*<label class="sr-only" for="theme-select">/);
         expect(toolbar).toContain('<label class="sr-only" for="theme-select">Color theme</label>');
         expect(toolbar).toContain('<option value="dark">Dark</option>');
         expect(toolbar).toContain('<option value="light">Light</option>');
@@ -245,6 +248,105 @@ describe("UI bindings", () => {
         expect(state.current.steeringRack.housingWidthMm).toBe(800);
         expect(state.current.steeringRack.rackTravelMm).toBeLessThan(1000);
         expect(persist).toHaveBeenCalledOnce();
+    });
+
+    it("resets front and rear heights while preserving dimensions and other positions", () => {
+        const state = makeState();
+        const other = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Second", "second");
+        state.projects.push(other);
+        state.current = other;
+        other.wheelKnuckle.strutStaticLengthMm = 600;
+        other.steeringRack.rackTravelMm = 15;
+        other.frontControlArm.leftRotationRad += 0.1;
+        other.frontControlArm.rightRotationRad -= 0.1;
+        other.rearSuspension.leftVerticalOffsetMm = 20;
+        other.rearSuspension.rightVerticalOffsetMm = -20;
+        other.rearSuspension.leftLongitudinalOffsetMm = 5;
+        other.rearSuspension.rightLongitudinalOffsetMm = -5;
+        const before = structuredClone(other);
+        const untouched = structuredClone(state.projects[0]);
+        const save = vi.spyOn(persistence, "saveProjects").mockImplementation(() => {});
+        bindProjectManager(state, getUiElements(), renderers);
+
+        getNode("#reset-height").click();
+
+        const after = state.current;
+        expect(after.frontControlArm.leftRotationRad).not.toBe(before.frontControlArm.leftRotationRad);
+        expect(after.frontControlArm.rightRotationRad).not.toBe(before.frontControlArm.rightRotationRad);
+        expect(after.rearSuspension.leftVerticalOffsetMm).toBe(0);
+        expect(after.rearSuspension.rightVerticalOffsetMm).toBe(0);
+        for (const length of solveSuspension(after).knucklePoints.strutLengths) expect(length).toBeCloseTo(600, 6);
+        const expected = structuredClone(before);
+        expected.frontControlArm.leftRotationRad = after.frontControlArm.leftRotationRad;
+        expected.frontControlArm.rightRotationRad = after.frontControlArm.rightRotationRad;
+        expected.rearSuspension.leftVerticalOffsetMm = 0;
+        expected.rearSuspension.rightVerticalOffsetMm = 0;
+        expect(after).toEqual(expected);
+        expect(state.projects[0]).toEqual(untouched);
+        expect(renderers.renderGeometry).toHaveBeenCalledOnce();
+        expect(save).toHaveBeenCalledWith(state.projects, state.projectTemplateKeys, state.unreadableProjects);
+        expect(renderers.showNotice).not.toHaveBeenCalled();
+    });
+
+    it.each(["front", "rear"])("does not partially reset height when %s static height is unreachable", (side) => {
+        const state = makeState();
+        state.current.rearSuspension.leftVerticalOffsetMm = 20;
+        if (side === "front") state.current.wheelKnuckle.strutStaticLengthMm = 1000;
+        else state.current.rearSuspension.mainArmLengthMm = 1;
+        const before = structuredClone(state.current);
+        const save = vi.spyOn(persistence, "saveProjects").mockImplementation(() => {});
+        bindProjectManager(state, getUiElements(), renderers);
+
+        getNode("#reset-height").click();
+
+        expect(state.current).toEqual(before);
+        expect(renderers.showNotice).toHaveBeenCalledWith(expect.any(String), "error");
+        expect(renderers.renderGeometry).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
+    });
+
+    it("reports storage failure when resetting height", () => {
+        const state = makeState();
+        state.current.rearSuspension.leftVerticalOffsetMm = 20;
+        vi.spyOn(persistence, "saveProjects").mockImplementation(() => { throw new Error("storage unavailable"); });
+        bindProjectManager(state, getUiElements(), renderers);
+        getNode("#reset-height").click();
+        expect(state.current.rearSuspension.leftVerticalOffsetMm).toBe(0);
+        expect(renderers.showNotice).toHaveBeenCalledWith("storage unavailable", "error");
+    });
+
+    it.each([-80, 80])("centers steering from %i mm without changing other project values", (travel) => {
+        const state = makeState();
+        const other = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Second", "second");
+        state.projects.push(other);
+        state.current = other;
+        other.steeringRack.rackTravelMm = travel;
+        other.steeringRack.tieRodLengthMm = 345;
+        other.frontControlArm.leftRotationRad = 0.1;
+        const expected = structuredClone(other);
+        expected.steeringRack.rackTravelMm = 0;
+        const untouched = structuredClone(state.projects[0]);
+        const save = vi.spyOn(persistence, "saveProjects").mockImplementation(() => {});
+        bindProjectManager(state, getUiElements(), renderers);
+
+        getNode("#reset-steering").click();
+
+        expect(state.current).toEqual(expected);
+        expect(state.projects[0]).toEqual(untouched);
+        expect(renderers.renderGeometry).toHaveBeenCalledOnce();
+        expect(save).toHaveBeenCalledWith(state.projects, state.projectTemplateKeys, state.unreadableProjects);
+    });
+
+    it("reports a storage failure when resetting steering", () => {
+        const state = makeState();
+        state.current.steeringRack.rackTravelMm = 20;
+        vi.spyOn(persistence, "saveProjects").mockImplementation(() => { throw new Error("storage unavailable"); });
+        bindProjectManager(state, getUiElements(), renderers);
+
+        getNode("#reset-steering").click();
+
+        expect(state.current.steeringRack.rackTravelMm).toBe(0);
+        expect(renderers.showNotice).toHaveBeenCalledWith("storage unavailable", "error");
     });
 
     it("accepts inward and outward camber outer lateral offsets", () => {

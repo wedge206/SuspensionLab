@@ -42,6 +42,8 @@ export function renderToolbar(): string {
       <button class="button button-quiet" id="delete-project">Delete</button>
     </div>
     <div class="topbar-actions">
+      <button class="button button-quiet" id="reset-height" type="button">Reset Height</button>
+      <button class="button button-quiet" id="reset-steering" type="button">Reset Steering</button>
       <label class="sr-only" for="theme-select">Color theme</label>
       <select id="theme-select" aria-label="Color theme">
         <option value="dark">Dark</option>

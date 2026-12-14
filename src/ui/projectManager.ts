@@ -1,4 +1,6 @@
 import type {SuspensionProject} from "../domain/types";
+import {withStaticStrutLength} from "../domain/coordinates";
+import {rearHeightReachable} from "../domain/dragConstraints";
 import {downloadProject, loadProjects, readProjectFile, saveProjects} from "../persistence/projects";
 import {
     createProjectFromTemplate,
@@ -89,6 +91,34 @@ export function bindProjectManager(state: ProjectState, elements: UiElements, re
     });
 
     projectSelect.addEventListener("change", () => selectProject(projectSelect.value));
+
+    document.querySelector<HTMLButtonElement>("#reset-height")!.addEventListener("click", () => {
+        let positioned: SuspensionProject;
+        try {
+            positioned = withStaticStrutLength(state.current);
+            positioned = {
+                ...positioned,
+                rearSuspension: {...positioned.rearSuspension, leftVerticalOffsetMm: 0, rightVerticalOffsetMm: 0},
+            };
+            const rear = positioned.rearSuspension;
+            if (!rearHeightReachable(positioned, 0, rear.leftVerticalOffsetMm) ||
+                !rearHeightReachable(positioned, 1, rear.rightVerticalOffsetMm)) {
+                throw new Error("Rear static height cannot be reached with the current suspension geometry and positions.");
+            }
+        } catch (error) {
+            showNotice(error instanceof Error ? error.message : "Could not reset suspension height.", "error");
+            return;
+        }
+        state.current = positioned;
+        renderGeometry();
+        persistOrNotify();
+    });
+
+    document.querySelector<HTMLButtonElement>("#reset-steering")!.addEventListener("click", () => {
+        state.current.steeringRack.rackTravelMm = 0;
+        renderGeometry();
+        persistOrNotify();
+    });
 
     document.querySelector<HTMLButtonElement>("#reset-project")!.addEventListener("click", () => {
         try {

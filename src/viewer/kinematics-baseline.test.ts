@@ -31,13 +31,13 @@ describe("viewer kinematics behavior", () => {
         builder.initialize(calculateGroundStations(project));
         project.rearSuspension.leftVerticalOffsetMm = 20;
         project.rearSuspension.rightVerticalOffsetMm = -20;
-        project.rearSuspension.leftLongitudinalOffsetMm = 15;
+        project.rearSuspension.leftLongitudinalOffsetMm = 5;
         const baseline = solveSuspension(project);
         builder.update(baseline);
         const ticksBefore = Array.from(builder.rearTickMarks.geometry.getAttribute("position").array);
         const keys = [
-            "leftMainArmAxialAngleDeg", "leftToeArmAxialAngleDeg", "leftCamberArmAxialAngleDeg",
-            "rightMainArmAxialAngleDeg", "rightToeArmAxialAngleDeg", "rightCamberArmAxialAngleDeg",
+            "leftMainArmAxialAngleDeg", "leftToeArmAxialAngleDeg", "leftCamberArmAxialAngleDeg", "leftTrailingArmAxialAngleDeg",
+            "rightMainArmAxialAngleDeg", "rightToeArmAxialAngleDeg", "rightCamberArmAxialAngleDeg", "rightTrailingArmAxialAngleDeg",
         ] as const;
         for (const [index, key] of keys.entries()) {
             const angle = index % 2 === 0 ? 450 : -450;
@@ -47,16 +47,16 @@ describe("viewer kinematics behavior", () => {
             expect(current.trailingArms).toEqual(baseline.trailingArms);
             builder.update(current);
             const ticks = builder.rearTickMarks.geometry.getAttribute("position");
-            const side = index < 3 ? 0 : 1;
-            const arm = index % 3;
+            const side = index < 4 ? 0 : 1;
+            const arm = index % 4;
             const tickIndex = side * 8 + arm * 2;
             const oldStart = new THREE.Vector3().fromArray(ticksBefore, tickIndex * 3);
             const oldEnd = new THREE.Vector3().fromArray(ticksBefore, (tickIndex + 1) * 3);
             const start = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex);
             const end = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex + 1);
-            const inner = [baseline.rearMounts, baseline.toeArmMounts, baseline.camberArmMounts][arm][side];
-            const outer = [baseline.rearSolution!.mainOuterMounts, baseline.rearSolution!.toeOuterMounts,
-                baseline.rearSolution!.camberOuterMounts][arm][side];
+            const inner = [baseline.rearMounts[side], baseline.toeArmMounts[side], baseline.camberArmMounts[side], baseline.trailingArms![side][1]][arm];
+            const outer = [baseline.rearSolution!.mainOuterMounts[side], baseline.rearSolution!.toeOuterMounts[side],
+                baseline.rearSolution!.camberOuterMounts[side], baseline.trailingArms![side][2]][arm];
             const axis = new THREE.Vector3(...outer).sub(new THREE.Vector3(...inner)).normalize();
             const expected = oldEnd.sub(oldStart).applyAxisAngle(axis, (angle % 360) * Math.PI / 180);
             expect(start.distanceTo(oldStart)).toBeLessThan(0.001);
@@ -81,7 +81,7 @@ describe("viewer kinematics behavior", () => {
         const geometryDispose = vi.spyOn(builder.rearTickMarks.geometry, "dispose");
         const materialDispose = vi.spyOn(builder.rearTickMarks.material, "dispose");
 
-        for (const [left, right, longitudinal] of [[0, 0, 0], [20, -20, 15], [-20, 20, -15], [0, 0, 0]]) {
+        for (const [left, right, longitudinal] of [[0, 0, 0], [20, -20, 5], [-20, 20, -5], [0, 0, 0]]) {
             project.rearSuspension.leftVerticalOffsetMm = left;
             project.rearSuspension.rightVerticalOffsetMm = right;
             project.rearSuspension.leftLongitudinalOffsetMm = longitudinal;
@@ -113,20 +113,8 @@ describe("viewer kinematics behavior", () => {
                     expect(tickStart.distanceTo(midpoint)).toBeLessThan(0.001);
                     const staticDirection = new THREE.Vector3(...reference[arm][1]).sub(new THREE.Vector3(...reference[arm][0])).normalize();
                     const direction = end.sub(start).normalize();
-                    const expected = new THREE.Vector3(0, 0, 70);
-                    if (arm === 3) {
-                        const staticHub = snapshot.staticRearSolution!;
-                        const hub = snapshot.rearSolution!;
-                        const axis = (main: number[], toe: number[]) =>
-                            new THREE.Vector3(toe[0] - main[0], toe[1] - main[1], toe[2] - main[2]).normalize();
-                        const vertical = new THREE.Vector3(0, 0, 1);
-                        expected.applyAxisAngle(axis(staticHub.mainOuterMounts[side], staticHub.toeOuterMounts[side]), -staticHub.orientations[side].tiltRad)
-                            .applyAxisAngle(vertical, -staticHub.orientations[side].yawRad)
-                            .applyAxisAngle(vertical, hub.orientations[side].yawRad)
-                            .applyAxisAngle(axis(hub.mainOuterMounts[side], hub.toeOuterMounts[side]), hub.orientations[side].tiltRad);
-                    } else {
-                        expected.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(staticDirection, direction));
-                    }
+                    const expected = new THREE.Vector3(0, 0, 70)
+                        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(staticDirection, direction));
                     expect(tickEnd.sub(tickStart).distanceTo(expected)).toBeLessThan(0.001);
                     if (left === 0 && right === 0 && longitudinal === 0) {
                         expect(expected.distanceTo(new THREE.Vector3(0, 0, 70))).toBeLessThan(1e-8);
@@ -143,7 +131,7 @@ describe("viewer kinematics behavior", () => {
         builder.update(solveSuspension(project));
         builder.setRearTickMarksVisible(true);
         expect(builder.rearTickMarks.visible).toBe(false);
-        project.rearSuspension.mainArmLengthMm = 370;
+        project.rearSuspension.mainArmLengthMm = 395;
         builder.update(solveSuspension(project));
         expect(builder.rearTickMarks.visible).toBe(true);
         builder.dispose();
@@ -184,7 +172,7 @@ describe("viewer kinematics behavior", () => {
         const noticeCount = notices.mock.calls.length;
         builder.update(solveSuspension(project));
         expect(notices).toHaveBeenCalledTimes(noticeCount);
-        project.rearSuspension.mainArmLengthMm = 370;
+        project.rearSuspension.mainArmLengthMm = 395;
         project.steeringRack.tieRodLengthMm = 338;
         builder.update(solveSuspension(project));
         expect(builder.geometryStatus.hidden).toBe(true);
@@ -236,7 +224,11 @@ describe("viewer kinematics behavior", () => {
                 expect(camber.visible).toBe(true);
                 const inner = builder.rearCamberArmInnerMounts[side];
                 expect(camber.position.distanceTo(inner.position)).toBeCloseTo(project.rearSuspension.camberArmLengthMm);
-                expect(camber.position.distanceTo(main.position)).toBeCloseTo(Math.hypot(189, 97));
+                expect(camber.position.distanceTo(main.position)).toBeCloseTo(Math.hypot(
+                    project.rearHub.camberArmOuterMountForwardOffsetMm,
+                    project.rearHub.camberArmOuterMountLateralOffsetMm,
+                    project.rearHub.camberArmOuterMountHeightMm,
+                ));
                 for (const [index, vertex] of [inner.position, camber.position].entries()) {
                     for (const [axis, get] of [["x", "getX"], ["y", "getY"], ["z", "getZ"]] as const) {
                         expect(arms[get](side * 2 + index)).toBeCloseTo(vertex[axis], 3);
@@ -268,7 +260,7 @@ describe("viewer kinematics behavior", () => {
         expect(builder.rearOuterMountConnections.visible).toBe(false);
         expect(builder.rearCamberArms.visible).toBe(false);
         expect(builder.rearTrailingArms.visible).toBe(false);
-        project.rearSuspension.mainArmLengthMm = 370;
+        project.rearSuspension.mainArmLengthMm = 395;
         builder.update(solveSuspension(project));
         expect(builder.rearCamberArmOuterMounts.every((mount) => mount.visible)).toBe(true);
         expect(builder.rearHubFaces.visible).toBe(true);

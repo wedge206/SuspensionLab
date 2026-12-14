@@ -598,6 +598,14 @@ export const projectFields = {
             id: "rear-right-camber-arm-axial-angle", group: "rear-3", order: 6,
             label: "Right Camber Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
         }},
+        leftTrailingArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-left-trailing-arm-axial-angle", group: "rear-3", order: 7,
+            label: "Left Trailing Arm", hint: "Rotation around the hub-to-chassis axis", unit: "deg", step: "any",
+        }},
+        rightTrailingArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-right-trailing-arm-axial-angle", group: "rear-3", order: 8,
+            label: "Right Trailing Arm", hint: "Rotation around the hub-to-chassis axis", unit: "deg", step: "any",
+        }},
         leftRotationRad: {constraint: "finite"},
         rightRotationRad: {constraint: "finite"},
         leftVerticalOffsetMm: {constraint: "finite"},
@@ -715,7 +723,7 @@ export const projectFields = {
                 group: "rear-2",
                 order: 51,
                 label: "Trailing Arm Length",
-                hint: "Forward extension from the hub (also sets its static reference)",
+                hint: "Rigid arm length from its hub end forward to the chassis mount (also sets the static hub position)",
                 unit: "mm",
                 min: "1",
                 step: "1"
@@ -777,6 +785,18 @@ export const projectFields = {
                 hint: "Vertical offset from the toe outer mount",
                 unit: "mm",
                 step: "1"
+            }
+        },
+        trailingArmBushingComplianceMm: {constraint: "nonNegative",
+            ui: {
+                id: "rear-trailing-arm-bushing-travel",
+                group: "rear-2",
+                order: 57,
+                label: "Trailing Arm Bushing Compliance",
+                hint: "How far the arm's chassis end can float from its mount in any direction (rubber bushing compliance)",
+                unit: "mm",
+                min: "0",
+                step: "0.5"
             }
         },
     },

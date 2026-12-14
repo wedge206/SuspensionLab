@@ -54,11 +54,11 @@ describe("SceneInteractionController", () => {
             canvas.dispatchEvent(Object.assign(new Event(type, {cancelable: true}), {clientX, clientY, pointerId: 1}));
         };
         const start = new THREE.Vector3(...outer).project(camera);
-        const end = new THREE.Vector3(outer[0] + 30, outer[1], outer[2] + 20).project(camera);
+        const end = new THREE.Vector3(outer[0] + 8, outer[1], outer[2] + 20).project(camera);
         pointer("pointerdown", 400, 400);
         expect(controller.state.draggingRearOuterMountIndex).toBe(0);
         pointer("pointermove", 400 + (end.x - start.x) * 400, 400 - (end.y - start.y) * 400);
-        expect(project.rearSuspension.leftLongitudinalOffsetMm).toBeCloseTo(30);
+        expect(project.rearSuspension.leftLongitudinalOffsetMm).toBeCloseTo(8);
         expect(project.rearSuspension.leftVerticalOffsetMm).toBeCloseTo(20);
         expect(project.rearSuspension.rightLongitudinalOffsetMm).toBe(0);
         pointer("pointerup", 400, 400);

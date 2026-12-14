@@ -111,15 +111,14 @@ describe("UI composition", () => {
         }
     });
 
-    it("renders independent, unrestricted axial angles for the six rear links", () => {
+    it("renders independent, unrestricted axial angles for the eight rear links", () => {
         const sidebar = renderSidebar();
         const rotation = sidebar.split("<h2>Rear Arm Axial Rotation</h2>")[1].split("</section>")[0];
         for (const side of ["left", "right"]) {
-            for (const arm of ["main", "toe", "camber"]) {
+            for (const arm of ["main", "toe", "camber", "trailing"]) {
                 expect(rotation).toContain(`id="rear-${side}-${arm}-arm-axial-angle" type="number" step="any"`);
             }
         }
-        expect(rotation).not.toContain("trailing");
     });
 });
 

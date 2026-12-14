@@ -1,12 +1,13 @@
 import {
     controlArmPickupPoints, frontTopMountPoints, orientHubPoint, rearCamberArmInnerMountPoints,
-    rearMainArmInnerMountPoints, rearMainArmOuterMountPoints, rearToeArmInnerMountPoints,
-    rearTrailingArmMountPoints, rearTrailingArmPoints, solveRearHubMounts, steeredHubFacePoints, steeringKnucklePivotPoints,
+    rearMainArmInnerMountPoints, rearToeArmInnerMountPoints,
+    rearTrailingArmMountPoints, steeredHubFacePoints, steeringKnucklePivotPoints,
     steeringRackPivotPoints, strutMountAngleSegments, strutMountPoints, suspensionMotionRatios,
     tieRodConstrainedKnucklePoints, tireOverallDiameterMm, tireTreadCenter, trueHubFaceGeometry,
     wheelAlignmentMeasurements,
 } from "./coordinates";
 import {FRONT_GEOMETRY_ERROR_CODES, isGeometryError, REAR_GEOMETRY_ERROR_CODES} from "./geometryError";
+import {type RearHubSolution, solveRearHubs, solveStaticRearHubs} from "./rearHub";
 import {STRUT_TRAVEL_TOLERANCE_MM, strutTravelViolation} from "./strutTravel";
 import type {SuspensionProject, Vec3} from "./types";
 
@@ -50,28 +51,11 @@ export function solveSuspension(project: SuspensionProject) {
     const trailingArmMounts = rearTrailingArmMountPoints(
         rearMounts, hub.trailingArmMountWidthMm, hub.trailingArmMountHeightMm, hub.trailingArmMountForwardOffsetMm,
     );
-    const nominalOuterMounts = rearMainArmOuterMountPoints(
-        rearMounts, trailingArmMounts, rear.mainArmLengthMm, hub.trailingArmLengthMm,
-        hub.mainArmOuterMountStaticHeightMm, rear.leftVerticalOffsetMm, rear.rightVerticalOffsetMm,
-    );
-    let rearSolution: ReturnType<typeof solveRearHubMounts> | null = null;
-    let staticRearSolution: ReturnType<typeof solveRearHubMounts> | null = null;
+    let rearSolution: RearHubSolution | null = null;
+    let staticRearSolution: RearHubSolution | null = null;
     let rearGeometryMessage = "";
-    const solveRear = (outerMounts: [Vec3, Vec3], offsets: [number, number]) => solveRearHubMounts(
-        rearMounts, toeArmMounts, outerMounts, rear.mainArmLengthMm, rear.toeArmLengthMm,
-        hub.toeArmOuterMountHeightOffsetMm, hub.toeArmOuterMountForwardOffsetMm,
-        hub.toeArmOuterMountLateralOffsetMm, hub.mainArmOuterMountStaticHeightMm,
-        {
-            innerMounts: camberArmMounts, lengthMm: rear.camberArmLengthMm, heightMm: hub.camberArmOuterMountHeightMm,
-            forwardOffsetMm: hub.camberArmOuterMountForwardOffsetMm, lateralOffsetMm: hub.camberArmOuterMountLateralOffsetMm,
-        },
-        offsets,
-    );
     try {
-        rearSolution = solveRear(
-            nominalOuterMounts,
-            [rear.leftLongitudinalOffsetMm, rear.rightLongitudinalOffsetMm],
-        );
+        rearSolution = solveRearHubs(project);
     } catch (error) {
         if (!isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) throw error;
         rearGeometryMessage = error.message;
@@ -82,10 +66,7 @@ export function solveSuspension(project: SuspensionProject) {
             staticRearSolution = rearSolution;
         } else {
             try {
-                staticRearSolution = solveRear(rearMainArmOuterMountPoints(
-                    rearMounts, trailingArmMounts, rear.mainArmLengthMm, hub.trailingArmLengthMm,
-                    hub.mainArmOuterMountStaticHeightMm,
-                ), [0, 0]);
+                staticRearSolution = solveStaticRearHubs(project);
             } catch (error) {
                 if (!isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) throw error;
                 rearGeometryMessage = "Rear tick marks unavailable: static rear geometry cannot be solved.";
@@ -93,12 +74,13 @@ export function solveSuspension(project: SuspensionProject) {
         }
     }
     const camberArmOuterMounts = rearSolution && rearSolution.camberOuterMounts;
-    const trailingArms = rearSolution && rearTrailingArmPoints(
-        rearSolution, rearSolution.orientations, hub.trailingArmHeightMm, hub.trailingArmLateralOffsetMm, hub.trailingArmLengthMm,
-    );
-    const staticTrailingArms = staticRearSolution && rearTrailingArmPoints(
-        staticRearSolution, staticRearSolution.orientations, hub.trailingArmHeightMm, hub.trailingArmLateralOffsetMm, hub.trailingArmLengthMm,
-    );
+    const trailingArmPoints = (solution: RearHubSolution) => ([0, 1] as const).map(
+        (side): [Vec3, Vec3, Vec3] => [
+            solution.toeOuterMounts[side], solution.trailingAttachPoints[side], solution.trailingTips[side],
+        ],
+    ) as [[Vec3, Vec3, Vec3], [Vec3, Vec3, Vec3]];
+    const trailingArms = rearSolution && trailingArmPoints(rearSolution);
+    const staticTrailingArms = staticRearSolution && trailingArmPoints(staticRearSolution);
     const rackPivots = steeringRackPivotPoints(
         rack.widthMm, rack.centerlineHeightMm, rack.centerlineOffsetMm, rack.rackTravelMm,
     );
@@ -182,6 +164,7 @@ export function solveSuspension(project: SuspensionProject) {
             main: [rear.leftMainArmAxialAngleDeg, rear.rightMainArmAxialAngleDeg] as [number, number],
             toe: [rear.leftToeArmAxialAngleDeg, rear.rightToeArmAxialAngleDeg] as [number, number],
             camber: [rear.leftCamberArmAxialAngleDeg, rear.rightCamberArmAxialAngleDeg] as [number, number],
+            trailing: [rear.leftTrailingArmAxialAngleDeg, rear.rightTrailingArmAxialAngleDeg] as [number, number],
         },
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
         tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, angleMarkers,

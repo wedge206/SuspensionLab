@@ -17,9 +17,16 @@
 
 body {
     margin: 0;
-    min-width: 360px;
-    min-height: 100vh;
+    overflow: hidden;
     background: #101416;
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
 }
 
 button, input, select {
@@ -44,6 +51,9 @@ button {
 
 .topbar {
     height: 68px;
+    flex: 0 0 auto;
+    max-height: 35%;
+    overflow: auto;
     display: flex;
     align-items: center;
     gap: 30px;
@@ -275,13 +285,15 @@ select {
 .workspace {
     display: grid;
     grid-template-columns: 380px minmax(0, 1fr);
-    min-height: calc(100vh - 68px);
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
 }
 
 .sidebar {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 68px);
+    min-height: 0;
     padding: 24px 22px 18px;
     border-right: 1px solid #293235;
     background: #151b1e;
@@ -575,7 +587,10 @@ h2 {
 }
 
 .analysis-area {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+    min-height: 0;
     padding: 0 25px 28px;
 }
 
@@ -596,7 +611,8 @@ h2 {
 
 .viewport {
     position: relative;
-    height: clamp(360px, 65vh, 680px);
+    flex: 1 1 360px;
+    min-height: 0;
     overflow: hidden;
     border: 1px solid #303b3d;
     border-radius: 8px;
@@ -665,6 +681,11 @@ h2 {
 }
 
 .alignment-panel {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    min-height: 0;
+    max-height: clamp(130px, 38%, 350px);
     margin-top: 20px;
 }
 
@@ -672,10 +693,59 @@ h2 {
     margin-bottom: 12px;
 }
 
+@media (max-height: 800px), (max-width: 820px) {
+    .alignment-panel {
+        margin-top: 10px;
+    }
+
+    .alignment-panel .geometry-heading {
+        margin-bottom: 4px;
+    }
+
+    .alignment-panel .tabs-header {
+        margin-bottom: 6px;
+    }
+
+    .alignment-panel .tab-button {
+        padding: 5px 12px;
+    }
+
+    .alignment-panel .alignment-grid {
+        gap: 6px;
+    }
+
+    .alignment-panel .alignment-card {
+        padding: 8px 10px;
+    }
+
+    .alignment-panel .alignment-card h3 {
+        margin-bottom: 4px;
+    }
+
+    .alignment-panel .alignment-card small {
+        margin-top: 3px;
+    }
+}
+
+.alignment-tabs-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+}
+
 .alignment-panel .tab-pane {
+    display: block;
+    grid-area: 1 / 1;
     height: auto;
-    overflow: visible;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
     padding-right: 0;
+    visibility: hidden;
+}
+
+.alignment-panel .tab-pane.active {
+    visibility: visible;
 }
 
 .alignment-grid {
@@ -839,10 +909,8 @@ h2 {
     }
 
     .sidebar {
-        display: block;
-        height: auto;
-        max-height: none;
-        overflow: visible;
+        flex: 0 1 35%;
+        overflow: auto;
         border-right: 0;
         border-bottom: 1px solid #293235;
     }
@@ -852,17 +920,12 @@ h2 {
     }
 
     .tabs-content {
-        overflow: visible;
+        flex: 1 0 140px;
         margin-right: 0;
     }
 
-    .tab-pane {
-        height: auto;
-        overflow: visible;
-        padding-right: 0;
-    }
-
     .analysis-area {
+        flex: 1 1 0;
         padding: 0 15px 25px;
     }
 }
@@ -877,11 +940,7 @@ h2 {
         font-size: 10px;
     }
 
-    .viewport {
-        height: 360px;
-    }
-
     .alignment-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

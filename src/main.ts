@@ -1,5 +1,6 @@
 import type {ChassisScene} from "./viewer/scene";
 import {getUiElements} from "./ui/elements";
+import {bindHelp} from "./ui/helpDialog";
 import {bindInputs} from "./ui/inputs";
 import {renderPage} from "./ui/page";
 import {bindProjectManager, loadProjectState} from "./ui/projectManager";
@@ -14,6 +15,10 @@ app.innerHTML = renderPage();
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme-select");
 const lightTheme = document.querySelector<HTMLLinkElement>("#light-theme");
 if (!themeSelect || !lightTheme) throw new Error("Theme controls were not found.");
+const helpButton = document.querySelector<HTMLButtonElement>("#help-button");
+const helpDialog = document.querySelector<HTMLDialogElement>("#help-dialog");
+if (!helpButton || !helpDialog) throw new Error("Help controls were not found.");
+bindHelp(helpButton, helpDialog);
 // Vite can move the base stylesheet after this link in production builds.
 document.head.append(lightTheme);
 const elements = getUiElements();

@@ -50,12 +50,12 @@ export function renderToolbar(): string {
       <button class="button button-quiet" id="reset-project" title="Reset to the template, preserving Strut Static Length">Reset</button>
       <button class="button button-quiet" id="import-project">Import JSON</button>
       <button class="button button-primary" id="export-project">Export JSON</button>
+      <button class="button button-quiet" id="help-button" type="button">Help</button>
       <input id="import-file" class="sr-only" type="file" accept="application/json,.json" />
     </div>
   </header>
 `;
 }
-
 
 export function renderTemplateDialog(): string {
     return `  <dialog id="template-dialog" class="template-dialog" aria-labelledby="template-heading">

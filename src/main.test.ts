@@ -34,6 +34,8 @@ it("renders the page before binding the theme selector", async () => {
     const app = {innerHTML: ""};
     const select = Object.assign(new EventTarget(), {value: ""});
     const lightTheme = {disabled: true};
+    const helpButton = new EventTarget();
+    const helpDialog = {showModal: vi.fn()};
     const append = vi.fn();
     vi.stubGlobal("document", {
         head: {append},
@@ -41,6 +43,8 @@ it("renders the page before binding the theme selector", async () => {
             if (selector === "#app") return app;
             if (selector === "#theme-select") return app.innerHTML ? select : null;
             if (selector === "#light-theme") return lightTheme;
+            if (selector === "#help-button") return helpButton;
+            if (selector === "#help-dialog") return helpDialog;
             if (selector === "#viewport") return {};
             return null;
         },

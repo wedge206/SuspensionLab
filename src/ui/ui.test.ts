@@ -4,6 +4,7 @@ import {allProjectFields, getFieldValue} from "../domain/fields";
 import {validateProject} from "../domain/project";
 import * as persistence from "../persistence/projects";
 import {getUiElements} from "./elements";
+import {bindHelp} from "./helpDialog";
 import {bindInputs} from "./inputs";
 import {renderAlignmentPanel, renderPage, renderSidebar, renderToolbar} from "./page";
 import {bindProjectManager, loadProjectState} from "./projectManager";
@@ -56,6 +57,28 @@ describe("UI composition", () => {
         expect(toolbar).toContain('<option value="dark">Dark</option>');
         expect(toolbar).toContain('<option value="light">Light</option>');
         expect(toolbar.indexOf('id="theme-select"')).toBeLessThan(toolbar.indexOf('id="reset-project"'));
+    });
+
+    it("renders the help button after export and a close-only dialog with mouse controls", () => {
+        const page = renderPage();
+        const toolbar = renderToolbar();
+        expect(toolbar).toMatch(/id="export-project"[^>]*>Export JSON<\/button>\s*<button[^>]*id="help-button"/);
+        const dialog = page.split('<dialog id="help-dialog"')[1].split("</dialog>")[0];
+        expect(dialog).toContain('aria-labelledby="help-heading"');
+        expect(dialog).toContain('form method="dialog"');
+        expect(dialog.match(/<button\b/g)).toHaveLength(1);
+        expect(dialog).toContain(">Close</button>");
+        for (const instruction of [
+            "Left-drag &mdash; Orbit the view",
+            "Right-drag &mdash; Pan the view",
+            "Scroll &mdash; Zoom in or out",
+        ]) expect(dialog).toContain(instruction);
+        const rows = dialog.match(/<li>[\s\S]*?<\/li>/g);
+        expect(rows).toHaveLength(3);
+        for (const [index, icon] of ["orbit", "pan", "zoom"].entries()) {
+            expect(rows![index].match(/<svg\b/g)).toHaveLength(2);
+            expect(rows![index]).toContain(`help-${icon}-icon`);
+        }
     });
 
     it("renders every registered control once with its label, hint and numeric attributes", () => {
@@ -127,6 +150,15 @@ describe("UI bindings", () => {
             initialNotice: "",
         };
     }
+
+    it("opens the help dialog when Help is clicked", () => {
+        const button = getNode("#help-button");
+        const dialog = getNode("#help-dialog");
+        const showModal = vi.spyOn(dialog, "showModal");
+        bindHelp(button, dialog);
+        button.click();
+        expect(showModal).toHaveBeenCalledOnce();
+    });
 
     it.each([null, "dark", "", "invalid"])("defaults to dark for stored theme %s", (savedTheme) => {
         const select = getNode("#theme-select");

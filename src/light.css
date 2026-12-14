@@ -210,6 +210,40 @@ select {
     margin-top: 5px;
 }
 
+.help-controls {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.help-controls li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.help-controls svg {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+}
+
+.help-controls .help-icon-highlight {
+    fill: currentColor;
+    stroke: none;
+}
+
+.help-controls .help-action-icon {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 .workspace {
     display: grid;
     grid-template-columns: 380px minmax(0, 1fr);
@@ -694,6 +728,11 @@ h2 {
 }
 
 @media (max-width: 560px) {
+    .topbar-actions {
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+
     .topbar-actions .button {
         font-size: 10px;
     }

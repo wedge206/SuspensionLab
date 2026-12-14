@@ -3,6 +3,7 @@ import {FRONT_PICKUP_STATION_MM} from "../domain/coordinates";
 import type {GroundStations, SuspensionSnapshot} from "../domain/kinematics";
 import type {WheelAlignmentMeasurements} from "../domain/coordinates";
 import type {Vec3} from "../domain/types";
+import type {Mat3} from "../domain/rearHub";
 
 const FRAME_HALF_LENGTH = 850;
 const FRAME_HALF_WIDTH = 430;
@@ -14,13 +15,24 @@ const GROUND_COMPASS_TIP_X_PX = 500;
 const GROUND_COMPASS_LENGTH_SCALE = 0.75;
 const REAR_TICK_LENGTH_MM = 70;
 
-export function rearArmTickPoints(start: Vec3, end: Vec3, staticStart: Vec3, staticEnd: Vec3, axialAngleDeg = 0): [THREE.Vector3, THREE.Vector3] {
+// Each arm's outer end is fixed to the hub and its inner end is a free joint, so the arm spins about
+// its own axis by the hub's rotation component along that axis (relative to the static pose).
+export function rearArmTickPoints(
+    start: Vec3, end: Vec3, staticStart: Vec3, staticEnd: Vec3, hubRotation?: Mat3, staticHubRotation?: Mat3,
+): [THREE.Vector3, THREE.Vector3] {
     const from = new THREE.Vector3(...staticEnd).sub(new THREE.Vector3(...staticStart)).normalize();
     const to = new THREE.Vector3(...end).sub(new THREE.Vector3(...start)).normalize();
     const midpoint = new THREE.Vector3(...start).add(new THREE.Vector3(...end)).multiplyScalar(0.5);
     const direction = new THREE.Vector3(0, 0, REAR_TICK_LENGTH_MM)
-        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to))
-        .applyAxisAngle(to, (axialAngleDeg % 360) * Math.PI / 180);
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to));
+    if (hubRotation && staticHubRotation) {
+        const toQuaternion = (m: Mat3) => new THREE.Quaternion().setFromRotationMatrix(
+            new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1),
+        );
+        const relative = toQuaternion(hubRotation).multiply(toQuaternion(staticHubRotation).invert());
+        const along = relative.x * to.x + relative.y * to.y + relative.z * to.z;
+        direction.applyAxisAngle(to, 2 * Math.atan2(along, relative.w));
+    }
     return [midpoint, midpoint.clone().add(direction)];
 }
 
@@ -563,7 +575,7 @@ export class SceneGeometryBuilder {
         const {
             ground, points, rearMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, toeArmMounts,
             rearSolution, rackPivots, topMounts, knucklePoints, knuckleValid,
-            staticRearSolution, staticTrailingArms, rearArmAxialAnglesDeg,
+            staticRearSolution, staticTrailingArms,
             hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, groundAxisPoints,
             alignment, angleMarkers, strutOutOfRange,
             rackHousingWidthMm, geometryMessage, geometryStatusKey,
@@ -607,12 +619,15 @@ export class SceneGeometryBuilder {
             ]));
             this.rearTickMarksAvailable = !!(staticRearSolution && staticTrailingArms);
             if (staticRearSolution && staticTrailingArms) {
-                this.rearTickMarks.geometry.setFromPoints(([0, 1] as const).flatMap((side) => [
-                    ...rearArmTickPoints(rearMounts[side], rearOuterMounts[side], rearMounts[side], staticRearSolution.mainOuterMounts[side], rearArmAxialAnglesDeg.main[side]),
-                    ...rearArmTickPoints(toeArmMounts[side], toeArmOuterMounts[side], toeArmMounts[side], staticRearSolution.toeOuterMounts[side], rearArmAxialAnglesDeg.toe[side]),
-                    ...rearArmTickPoints(camberArmMounts[side], camberArmOuterMounts[side], camberArmMounts[side], staticRearSolution.camberOuterMounts[side], rearArmAxialAnglesDeg.camber[side]),
-                    ...rearArmTickPoints(trailingArms[side][1], trailingArms[side][2], staticTrailingArms[side][1], staticTrailingArms[side][2], rearArmAxialAnglesDeg.trailing[side]),
-                ]));
+                this.rearTickMarks.geometry.setFromPoints(([0, 1] as const).flatMap((side) => {
+                    const turn: [Mat3, Mat3] = [rearSolution.rotations[side], staticRearSolution.rotations[side]];
+                    return [
+                        ...rearArmTickPoints(rearMounts[side], rearOuterMounts[side], rearMounts[side], staticRearSolution.mainOuterMounts[side], ...turn),
+                        ...rearArmTickPoints(toeArmMounts[side], toeArmOuterMounts[side], toeArmMounts[side], staticRearSolution.toeOuterMounts[side], ...turn),
+                        ...rearArmTickPoints(camberArmMounts[side], camberArmOuterMounts[side], camberArmMounts[side], staticRearSolution.camberOuterMounts[side], ...turn),
+                        ...rearArmTickPoints(trailingArms[side][1], trailingArms[side][2], staticTrailingArms[side][1], staticTrailingArms[side][2], ...turn),
+                    ];
+                }));
                 this.rearTickMarks.geometry.computeBoundingSphere();
             }
             for (const line of [this.rearMainArms, this.rearOuterMountConnections, this.rearToeArms, this.rearCamberArms, this.rearTrailingArms]) {

@@ -59,10 +59,6 @@ export function renderRearSidebar(): string {
               <div class="geometry-heading"><h2>Rear Trailing Arm</h2><span>Mount dimensions</span></div>
               ${renderFieldGroup("rear-2")}
             </section>
-            <section class="build-sequence">
-              <div class="geometry-heading"><h2>Rear Arm Axial Rotation</h2><span>Independent angles</span></div>
-              ${renderFieldGroup("rear-3")}
-            </section>
           </div>
 `;
 }

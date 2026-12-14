@@ -25,52 +25,49 @@ describe("viewer kinematics behavior", () => {
         return {builder: new SceneGeometryBuilder(notices, alignment), notices, alignment};
     }
 
-    it("rotates each link independently about its current axis without moving the linkage", () => {
+    it("derives each tick's axial rotation from the hub: zero at rest, changing as the suspension moves", () => {
         const {builder} = makeBuilder();
         const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
         builder.initialize(calculateGroundStations(project));
-        project.rearSuspension.leftVerticalOffsetMm = 20;
-        project.rearSuspension.rightVerticalOffsetMm = -20;
-        project.rearSuspension.leftLongitudinalOffsetMm = 5;
-        const baseline = solveSuspension(project);
-        builder.update(baseline);
-        const ticksBefore = Array.from(builder.rearTickMarks.geometry.getAttribute("position").array);
-        const keys = [
-            "leftMainArmAxialAngleDeg", "leftToeArmAxialAngleDeg", "leftCamberArmAxialAngleDeg", "leftTrailingArmAxialAngleDeg",
-            "rightMainArmAxialAngleDeg", "rightToeArmAxialAngleDeg", "rightCamberArmAxialAngleDeg", "rightTrailingArmAxialAngleDeg",
-        ] as const;
-        for (const [index, key] of keys.entries()) {
-            const angle = index % 2 === 0 ? 450 : -450;
-            project.rearSuspension[key] = angle;
-            const current = solveSuspension(project);
-            expect(current.rearSolution).toEqual(baseline.rearSolution);
-            expect(current.trailingArms).toEqual(baseline.trailingArms);
-            builder.update(current);
-            const ticks = builder.rearTickMarks.geometry.getAttribute("position");
-            const side = index < 4 ? 0 : 1;
-            const arm = index % 4;
-            const tickIndex = side * 8 + arm * 2;
-            const oldStart = new THREE.Vector3().fromArray(ticksBefore, tickIndex * 3);
-            const oldEnd = new THREE.Vector3().fromArray(ticksBefore, (tickIndex + 1) * 3);
-            const start = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex);
-            const end = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex + 1);
-            const inner = [baseline.rearMounts[side], baseline.toeArmMounts[side], baseline.camberArmMounts[side], baseline.trailingArms![side][1]][arm];
-            const outer = [baseline.rearSolution!.mainOuterMounts[side], baseline.rearSolution!.toeOuterMounts[side],
-                baseline.rearSolution!.camberOuterMounts[side], baseline.trailingArms![side][2]][arm];
-            const axis = new THREE.Vector3(...outer).sub(new THREE.Vector3(...inner)).normalize();
-            const expected = oldEnd.sub(oldStart).applyAxisAngle(axis, (angle % 360) * Math.PI / 180);
-            expect(start.distanceTo(oldStart)).toBeLessThan(0.001);
-            expect(end.sub(start).distanceTo(expected)).toBeLessThan(0.001);
-            for (let vertex = 0; vertex < ticks.count; vertex++) {
-                if (vertex === tickIndex + 1) continue;
-                expect(new THREE.Vector3().fromBufferAttribute(ticks, vertex)
-                    .distanceTo(new THREE.Vector3().fromArray(ticksBefore, vertex * 3))).toBeLessThan(0.001);
+        const ticks = () => Array.from(builder.rearTickMarks.geometry.getAttribute("position").array);
+        const rest = solveSuspension(project);
+        builder.update(rest);
+        const restTicks = ticks();
+        for (const side of [0, 1] as const) {
+            for (let arm = 0; arm < 4; arm++) {
+                const index = (side * 8 + arm * 2) * 3;
+                expect(restTicks[index + 5] - restTicks[index + 2]).toBeCloseTo(70, 3);
+                expect(restTicks[index + 3] - restTicks[index]).toBeCloseTo(0, 6);
+                expect(restTicks[index + 4] - restTicks[index + 1]).toBeCloseTo(0, 6);
             }
-            project.rearSuspension[key] = 0;
         }
+        project.rearSuspension.leftVerticalOffsetMm = 60;
+        const moved = solveSuspension(project);
+        expect(moved.rearSolution).not.toBeNull();
+        builder.update(moved);
+        const movedTicks = ticks();
+        for (let arm = 0; arm < 4; arm++) {
+            const index = (arm * 2) * 3;
+            const start = new THREE.Vector3().fromArray(movedTicks, index);
+            const end = new THREE.Vector3().fromArray(movedTicks, index + 3);
+            const inner = [moved.rearMounts[0], moved.toeArmMounts[0], moved.camberArmMounts[0], moved.trailingArms![0][1]][arm];
+            const outer = [moved.rearSolution!.mainOuterMounts[0], moved.rearSolution!.toeOuterMounts[0],
+                moved.camberArmOuterMounts![0], moved.trailingArms![0][2]][arm];
+            const axis = new THREE.Vector3(...outer).sub(new THREE.Vector3(...inner)).normalize();
+            const tick = end.sub(start);
+            expect(tick.length()).toBeCloseTo(70, 3);
+            // swing keeps the tick at its rest angle to the arm; only the twist can change its direction about the axis
+            const restAxis = new THREE.Vector3(...[rest.rearSolution!.mainOuterMounts[0], rest.rearSolution!.toeOuterMounts[0],
+                rest.camberArmOuterMounts![0], rest.trailingArms![0][2]][arm]).sub(new THREE.Vector3(...[rest.rearMounts[0], rest.toeArmMounts[0],
+                rest.camberArmMounts[0], rest.trailingArms![0][1]][arm])).normalize();
+            expect(tick.dot(axis)).toBeCloseTo(70 * restAxis.z, 3);
+        }
+        const tickMoved = movedTicks.some((value, i) => Math.abs(value - restTicks[i]) > 0.5);
+        expect(tickMoved).toBe(true);
+        builder.update(rest);
+        expect(ticks().every((value, i) => Math.abs(value - restTicks[i]) < 1e-6)).toBe(true);
         builder.dispose();
     });
-
     it("renders eight static and moving arm ticks and preserves their visibility setting", () => {
         const {builder} = makeBuilder();
         const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
@@ -115,7 +112,10 @@ describe("viewer kinematics behavior", () => {
                     const direction = end.sub(start).normalize();
                     const expected = new THREE.Vector3(0, 0, 70)
                         .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(staticDirection, direction));
-                    expect(tickEnd.sub(tickStart).distanceTo(expected)).toBeLessThan(0.001);
+                    const tick = tickEnd.sub(tickStart);
+                    // hub twist only rotates the tick about the arm axis
+                    expect(tick.length()).toBeCloseTo(70, 3);
+                    expect(tick.dot(direction)).toBeCloseTo(expected.dot(direction), 3);
                     if (left === 0 && right === 0 && longitudinal === 0) {
                         expect(expected.distanceTo(new THREE.Vector3(0, 0, 70))).toBeLessThan(1e-8);
                     }

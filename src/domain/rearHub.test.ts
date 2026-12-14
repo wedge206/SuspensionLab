@@ -134,7 +134,7 @@ describe("rear hub solver", () => {
 });
 
 describe("rear trailing arm in the suspension snapshot", () => {
-    it("floats the arm tip within the bushing travel of its chassis mount and rotates its tick with the axial angle", () => {
+    it("floats the arm tip within the bushing travel of its chassis mount", () => {
         const value = project();
         value.rearSuspension.leftVerticalOffsetMm = 60;
         value.rearSuspension.rightVerticalOffsetMm = -40;
@@ -147,19 +147,7 @@ describe("rear trailing arm in the suspension snapshot", () => {
             expect(distance(start, end)).toBeCloseTo(value.rearHub.trailingArmLengthMm, 7);
             expect(distance(end, snapshot.trailingArmMounts[side])).toBeLessThanOrEqual(value.rearHub.trailingArmBushingComplianceMm);
         }
-        expect(snapshot.rearArmAxialAnglesDeg.trailing).toEqual([0, 0]);
         expect(snapshot.geometryMessage).toBe("");
-    });
-
-    it("does not let the trailing axial angle move any pivot", () => {
-        const value = project();
-        const before = solveSuspension(value);
-        value.rearSuspension.leftTrailingArmAxialAngleDeg = 135;
-        value.rearSuspension.rightTrailingArmAxialAngleDeg = -720;
-        const after = solveSuspension(value);
-        expect(after.rearSolution).toEqual(before.rearSolution);
-        expect(after.trailingArms).toEqual(before.trailingArms);
-        expect(after.rearArmAxialAnglesDeg.trailing).toEqual([135, -720]);
     });
 
     it("reports an unreachable rear instead of a pose when the link lengths cannot be met", () => {

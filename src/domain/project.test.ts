@@ -88,24 +88,6 @@ describe("project field contract", () => {
         });
     });
 
-    it("round-trips unrestricted axial angles and defaults missing angles to zero", () => {
-        const project = createProjectFromTemplate("default", "Project", "project-id");
-        project.rearSuspension.leftMainArmAxialAngleDeg = -720.5;
-        project.rearSuspension.rightToeArmAxialAngleDeg = 1080;
-        project.rearSuspension.leftCamberArmAxialAngleDeg = 123.25;
-        project.rearSuspension.rightTrailingArmAxialAngleDeg = -45.5;
-        expect(validateProject(JSON.parse(JSON.stringify(project))).rearSuspension).toMatchObject({
-            leftMainArmAxialAngleDeg: -720.5, rightToeArmAxialAngleDeg: 1080, leftCamberArmAxialAngleDeg: 123.25,
-            rightTrailingArmAxialAngleDeg: -45.5,
-        });
-        const {leftMainArmAxialAngleDeg: _main, rightToeArmAxialAngleDeg: _toe,
-            leftCamberArmAxialAngleDeg: _camber, rightTrailingArmAxialAngleDeg: _trailing, ...rearSuspension} = project.rearSuspension;
-        expect(validateProject({...project, rearSuspension}).rearSuspension).toMatchObject({
-            leftMainArmAxialAngleDeg: 0, rightToeArmAxialAngleDeg: 0, leftCamberArmAxialAngleDeg: 0,
-            rightTrailingArmAxialAngleDeg: 0,
-        });
-    });
-
     it("rejects a negative strut mount angle rather than normalizing it", () => {
         expect(() => validateProject({
             ...defaultTemplate, wheelKnuckle: {...defaultTemplate.wheelKnuckle, strutMountAngleDeg: -20},

@@ -1,6 +1,6 @@
 export type FieldConstraint = "positive" | "nonNegative" | "finite";
 export type FieldGroup = "front-0" | "front-1" | "front-2" | "front-3" | "front-4" | "front-5" |
-    "rear-0" | "rear-1" | "rear-2";
+    "rear-0" | "rear-1" | "rear-2" | "rear-3";
 
 export interface FieldUi {
     id: string;
@@ -574,6 +574,30 @@ export const projectFields = {
                 step: "1"
             }
         },
+        leftMainArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-left-main-arm-axial-angle", group: "rear-3", order: 1,
+            label: "Left Main Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
+        rightMainArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-right-main-arm-axial-angle", group: "rear-3", order: 2,
+            label: "Right Main Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
+        leftToeArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-left-toe-arm-axial-angle", group: "rear-3", order: 3,
+            label: "Left Toe Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
+        rightToeArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-right-toe-arm-axial-angle", group: "rear-3", order: 4,
+            label: "Right Toe Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
+        leftCamberArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-left-camber-arm-axial-angle", group: "rear-3", order: 5,
+            label: "Left Camber Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
+        rightCamberArmAxialAngleDeg: {constraint: "finite", ui: {
+            id: "rear-right-camber-arm-axial-angle", group: "rear-3", order: 6,
+            label: "Right Camber Arm", hint: "Rotation around the inner-to-outer axis", unit: "deg", step: "any",
+        }},
         leftRotationRad: {constraint: "finite"},
         rightRotationRad: {constraint: "finite"},
         leftVerticalOffsetMm: {constraint: "finite"},

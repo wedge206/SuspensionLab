@@ -178,6 +178,11 @@ export function solveSuspension(project: SuspensionProject) {
     return {
         ground, points, rearMounts, toeArmMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, rearSolution,
         staticRearSolution, staticTrailingArms,
+        rearArmAxialAnglesDeg: {
+            main: [rear.leftMainArmAxialAngleDeg, rear.rightMainArmAxialAngleDeg] as [number, number],
+            toe: [rear.leftToeArmAxialAngleDeg, rear.rightToeArmAxialAngleDeg] as [number, number],
+            camber: [rear.leftCamberArmAxialAngleDeg, rear.rightCamberArmAxialAngleDeg] as [number, number],
+        },
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
         tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, angleMarkers,
         strutOutOfRange,

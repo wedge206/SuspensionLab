@@ -14,12 +14,13 @@ const GROUND_COMPASS_TIP_X_PX = 500;
 const GROUND_COMPASS_LENGTH_SCALE = 0.75;
 const REAR_TICK_LENGTH_MM = 70;
 
-export function rearArmTickPoints(start: Vec3, end: Vec3, staticStart: Vec3, staticEnd: Vec3): [THREE.Vector3, THREE.Vector3] {
+export function rearArmTickPoints(start: Vec3, end: Vec3, staticStart: Vec3, staticEnd: Vec3, axialAngleDeg = 0): [THREE.Vector3, THREE.Vector3] {
     const from = new THREE.Vector3(...staticEnd).sub(new THREE.Vector3(...staticStart)).normalize();
     const to = new THREE.Vector3(...end).sub(new THREE.Vector3(...start)).normalize();
     const midpoint = new THREE.Vector3(...start).add(new THREE.Vector3(...end)).multiplyScalar(0.5);
     const direction = new THREE.Vector3(0, 0, REAR_TICK_LENGTH_MM)
-        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to));
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to))
+        .applyAxisAngle(to, (axialAngleDeg % 360) * Math.PI / 180);
     return [midpoint, midpoint.clone().add(direction)];
 }
 
@@ -569,7 +570,7 @@ export class SceneGeometryBuilder {
         const {
             ground, points, rearMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, toeArmMounts,
             rearSolution, rackPivots, topMounts, knucklePoints, knuckleValid,
-            staticRearSolution, staticTrailingArms,
+            staticRearSolution, staticTrailingArms, rearArmAxialAnglesDeg,
             hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, groundAxisPoints,
             alignment, angleMarkers, strutOutOfRange,
             rackHousingWidthMm, geometryMessage, geometryStatusKey,
@@ -620,9 +621,9 @@ export class SceneGeometryBuilder {
                         .applyQuaternion(rearHubRotation(staticRearSolution, staticRearSolution.orientations[side], side).invert())
                         .applyQuaternion(rearHubRotation(rearSolution, rearSolution.orientations[side], side));
                     return [
-                        ...rearArmTickPoints(rearMounts[side], rearOuterMounts[side], rearMounts[side], staticRearSolution.mainOuterMounts[side]),
-                        ...rearArmTickPoints(toeArmMounts[side], toeArmOuterMounts[side], toeArmMounts[side], staticRearSolution.toeOuterMounts[side]),
-                        ...rearArmTickPoints(camberArmMounts[side], camberArmOuterMounts[side], camberArmMounts[side], staticRearSolution.camberOuterMounts[side]),
+                        ...rearArmTickPoints(rearMounts[side], rearOuterMounts[side], rearMounts[side], staticRearSolution.mainOuterMounts[side], rearArmAxialAnglesDeg.main[side]),
+                        ...rearArmTickPoints(toeArmMounts[side], toeArmOuterMounts[side], toeArmMounts[side], staticRearSolution.toeOuterMounts[side], rearArmAxialAnglesDeg.toe[side]),
+                        ...rearArmTickPoints(camberArmMounts[side], camberArmOuterMounts[side], camberArmMounts[side], staticRearSolution.camberOuterMounts[side], rearArmAxialAnglesDeg.camber[side]),
                         trailingMidpoint, trailingMidpoint.clone().add(trailingDirection),
                     ];
                 }));

@@ -110,6 +110,17 @@ describe("UI composition", () => {
             expect(trailingArm).toContain(`id="${id}"`);
         }
     });
+
+    it("renders independent, unrestricted axial angles for the six rear links", () => {
+        const sidebar = renderSidebar();
+        const rotation = sidebar.split("<h2>Rear Arm Axial Rotation</h2>")[1].split("</section>")[0];
+        for (const side of ["left", "right"]) {
+            for (const arm of ["main", "toe", "camber"]) {
+                expect(rotation).toContain(`id="rear-${side}-${arm}-arm-axial-angle" type="number" step="any"`);
+            }
+        }
+        expect(rotation).not.toContain("trailing");
+    });
 });
 
 describe("UI bindings", () => {
@@ -248,6 +259,18 @@ describe("UI bindings", () => {
         getNode("#steering-housing-width").dispatchEvent(new Event("change"));
         expect(state.current.steeringRack.housingWidthMm).toBe(800);
         expect(state.current.steeringRack.rackTravelMm).toBeLessThan(1000);
+        expect(persist).toHaveBeenCalledOnce();
+    });
+
+    it("updates and persists unrestricted axial angles independently", () => {
+        const state = makeState();
+        const persist = vi.fn(() => true);
+        bindInputs(state, getUiElements(), renderers, persist);
+        getNode("#rear-left-main-arm-axial-angle").value = "-765.5";
+        getNode("#rear-left-main-arm-axial-angle").dispatchEvent(new Event("change"));
+        expect(state.current.rearSuspension.leftMainArmAxialAngleDeg).toBe(-765.5);
+        expect(state.current.rearSuspension.rightMainArmAxialAngleDeg).toBe(0);
+        expect(renderers.renderGeometry).toHaveBeenCalledOnce();
         expect(persist).toHaveBeenCalledOnce();
     });
 

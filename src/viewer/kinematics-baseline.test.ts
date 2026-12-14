@@ -25,6 +25,52 @@ describe("viewer kinematics behavior", () => {
         return {builder: new SceneGeometryBuilder(notices, alignment), notices, alignment};
     }
 
+    it("rotates each link independently about its current axis without moving the linkage", () => {
+        const {builder} = makeBuilder();
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        builder.initialize(calculateGroundStations(project));
+        project.rearSuspension.leftVerticalOffsetMm = 20;
+        project.rearSuspension.rightVerticalOffsetMm = -20;
+        project.rearSuspension.leftLongitudinalOffsetMm = 15;
+        const baseline = solveSuspension(project);
+        builder.update(baseline);
+        const ticksBefore = Array.from(builder.rearTickMarks.geometry.getAttribute("position").array);
+        const keys = [
+            "leftMainArmAxialAngleDeg", "leftToeArmAxialAngleDeg", "leftCamberArmAxialAngleDeg",
+            "rightMainArmAxialAngleDeg", "rightToeArmAxialAngleDeg", "rightCamberArmAxialAngleDeg",
+        ] as const;
+        for (const [index, key] of keys.entries()) {
+            const angle = index % 2 === 0 ? 450 : -450;
+            project.rearSuspension[key] = angle;
+            const current = solveSuspension(project);
+            expect(current.rearSolution).toEqual(baseline.rearSolution);
+            expect(current.trailingArms).toEqual(baseline.trailingArms);
+            builder.update(current);
+            const ticks = builder.rearTickMarks.geometry.getAttribute("position");
+            const side = index < 3 ? 0 : 1;
+            const arm = index % 3;
+            const tickIndex = side * 8 + arm * 2;
+            const oldStart = new THREE.Vector3().fromArray(ticksBefore, tickIndex * 3);
+            const oldEnd = new THREE.Vector3().fromArray(ticksBefore, (tickIndex + 1) * 3);
+            const start = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex);
+            const end = new THREE.Vector3().fromBufferAttribute(ticks, tickIndex + 1);
+            const inner = [baseline.rearMounts, baseline.toeArmMounts, baseline.camberArmMounts][arm][side];
+            const outer = [baseline.rearSolution!.mainOuterMounts, baseline.rearSolution!.toeOuterMounts,
+                baseline.rearSolution!.camberOuterMounts][arm][side];
+            const axis = new THREE.Vector3(...outer).sub(new THREE.Vector3(...inner)).normalize();
+            const expected = oldEnd.sub(oldStart).applyAxisAngle(axis, (angle % 360) * Math.PI / 180);
+            expect(start.distanceTo(oldStart)).toBeLessThan(0.001);
+            expect(end.sub(start).distanceTo(expected)).toBeLessThan(0.001);
+            for (let vertex = 0; vertex < ticks.count; vertex++) {
+                if (vertex === tickIndex + 1) continue;
+                expect(new THREE.Vector3().fromBufferAttribute(ticks, vertex)
+                    .distanceTo(new THREE.Vector3().fromArray(ticksBefore, vertex * 3))).toBeLessThan(0.001);
+            }
+            project.rearSuspension[key] = 0;
+        }
+        builder.dispose();
+    });
+
     it("renders eight static and moving arm ticks and preserves their visibility setting", () => {
         const {builder} = makeBuilder();
         const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");

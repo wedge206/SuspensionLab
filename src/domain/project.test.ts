@@ -81,9 +81,25 @@ describe("project field contract", () => {
         expect(validateProject(JSON.parse(JSON.stringify(project))).rearSuspension).toMatchObject({
             leftLongitudinalOffsetMm: -35, rightLongitudinalOffsetMm: 40,
         });
+
         const {leftLongitudinalOffsetMm: _left, rightLongitudinalOffsetMm: _right, ...rearSuspension} = project.rearSuspension;
         expect(validateProject({...project, rearSuspension}).rearSuspension).toMatchObject({
             leftLongitudinalOffsetMm: 0, rightLongitudinalOffsetMm: 0,
+        });
+    });
+
+    it("round-trips unrestricted axial angles and defaults missing angles to zero", () => {
+        const project = createProjectFromTemplate("default", "Project", "project-id");
+        project.rearSuspension.leftMainArmAxialAngleDeg = -720.5;
+        project.rearSuspension.rightToeArmAxialAngleDeg = 1080;
+        project.rearSuspension.leftCamberArmAxialAngleDeg = 123.25;
+        expect(validateProject(JSON.parse(JSON.stringify(project))).rearSuspension).toMatchObject({
+            leftMainArmAxialAngleDeg: -720.5, rightToeArmAxialAngleDeg: 1080, leftCamberArmAxialAngleDeg: 123.25,
+        });
+        const {leftMainArmAxialAngleDeg: _main, rightToeArmAxialAngleDeg: _toe,
+            leftCamberArmAxialAngleDeg: _camber, ...rearSuspension} = project.rearSuspension;
+        expect(validateProject({...project, rearSuspension}).rearSuspension).toMatchObject({
+            leftMainArmAxialAngleDeg: 0, rightToeArmAxialAngleDeg: 0, leftCamberArmAxialAngleDeg: 0,
         });
     });
 

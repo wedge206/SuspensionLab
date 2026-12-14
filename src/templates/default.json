@@ -87,7 +87,7 @@
     "trailingArmMountForwardOffsetMm": 650,
     "trailingArmLateralOffsetMm": 0,
     "trailingArmHeightMm": 0,
-    "trailingArmBushingComplianceMm": 10,
+    "trailingArmBushingMaxDeflectionMm": 10,
     "trailingArmTwistLimitDeg": 100,
     "trailingArmBendingLimitDeg": 100
   }

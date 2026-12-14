@@ -324,7 +324,7 @@ export function rearHubSideSpec(project: SuspensionProject, side: 0 | 1): RearHu
     return {
         mainInner: mainInner[side], toeInner: toeInner[side], camberInner: camberInner[side], trailingMount: trailingMount[side],
         mainLengthMm: rear.mainArmLengthMm, toeLengthMm: rear.toeArmLengthMm, camberLengthMm: rear.camberArmLengthMm,
-        bushingTravelMm: hub.trailingArmBushingComplianceMm,
+        bushingTravelMm: hub.trailingArmBushingMaxDeflectionMm,
         toeLocal,
         camberLocal: [
             hub.camberArmOuterMountForwardOffsetMm, inward * hub.camberArmOuterMountLateralOffsetMm, hub.camberArmOuterMountHeightMm,

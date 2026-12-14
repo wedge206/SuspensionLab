@@ -755,12 +755,12 @@ export const projectFields = {
                 step: "1"
             }
         },
-        trailingArmBushingComplianceMm: {constraint: "nonNegative",
+        trailingArmBushingMaxDeflectionMm: {constraint: "nonNegative",
             ui: {
                 id: "rear-trailing-arm-bushing-travel",
                 group: "rear-2",
                 order: 57,
-                label: "Trailing Arm Bushing Compliance",
+                label: "Trailing Arm Bushing Max Deflection",
                 hint: "How far the arm's chassis end can float from its mount in any direction (rubber bushing compliance)",
                 unit: "mm",
                 min: "0",

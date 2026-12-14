@@ -56,7 +56,7 @@ describe("rear hub solver", () => {
             expect(distance(side.camber, spec.camberInner)).toBeCloseTo(spec.camberLengthMm, 7);
             expect(side.main[2]).toBeCloseTo(spec.staticZMm + vertical, 7);
             expect(side.bushingOffsetMm).toBeCloseTo(distance(side.trailingTip, spec.trailingMount), 7);
-            expect(side.bushingOffsetMm).toBeLessThanOrEqual(value.rearHub.trailingArmBushingComplianceMm);
+            expect(side.bushingOffsetMm).toBeLessThanOrEqual(value.rearHub.trailingArmBushingMaxDeflectionMm);
         }
     });
 
@@ -98,14 +98,14 @@ describe("rear hub solver", () => {
     it("grows the range of motion with the bushing travel and locks the hub at zero travel", () => {
         const value = project();
         const reachable = (vertical: number, longitudinal: number) => rearPositionReachable(value, 0, {verticalMm: vertical, longitudinalMm: longitudinal});
-        value.rearHub.trailingArmBushingComplianceMm = 0;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 0;
         expect(reachable(0, 0)).toBe(true);
         expect(reachable(30, 0)).toBe(false);
         expect(reachable(0, 3)).toBe(false);
-        value.rearHub.trailingArmBushingComplianceMm = 10;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 10;
         expect(reachable(0, 25)).toBe(false);
         expect(reachable(150, 0)).toBe(false);
-        value.rearHub.trailingArmBushingComplianceMm = 30;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 30;
         expect(reachable(0, 25)).toBe(true);
         expect(reachable(150, 0)).toBe(true);
     });
@@ -145,7 +145,7 @@ describe("rear trailing arm in the suspension snapshot", () => {
             expect(toe).toEqual(snapshot.rearSolution!.toeOuterMounts[side]);
             expect(end).toEqual(snapshot.rearSolution!.trailingTips[side]);
             expect(distance(start, end)).toBeCloseTo(value.rearHub.trailingArmLengthMm, 7);
-            expect(distance(end, snapshot.trailingArmMounts[side])).toBeLessThanOrEqual(value.rearHub.trailingArmBushingComplianceMm);
+            expect(distance(end, snapshot.trailingArmMounts[side])).toBeLessThanOrEqual(value.rearHub.trailingArmBushingMaxDeflectionMm);
         }
         expect(snapshot.geometryMessage).toBe("");
     });
@@ -161,7 +161,7 @@ describe("rear trailing arm in the suspension snapshot", () => {
     it("reports an unreachable rear when the static pose strains the bushing past its travel", () => {
         const value = project();
         value.rearHub.trailingArmLengthMm += 15;
-        value.rearHub.trailingArmBushingComplianceMm = 0;
+        value.rearHub.trailingArmBushingMaxDeflectionMm = 0;
         const snapshot = solveSuspension(value);
         expect(snapshot.trailingArms).toBeNull();
         expect(snapshot.geometryMessage).not.toBe("");

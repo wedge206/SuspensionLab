@@ -52,7 +52,7 @@ describe("solved suspension snapshot", () => {
                 const [toe, start, end] = result.trailingArms![side];
                 expect(toe).toEqual(result.rearSolution!.toeOuterMounts[side]);
                 expect(distance(start, end)).toBeCloseTo(value.rearHub.trailingArmLengthMm, 7);
-                expect(distance(end, result.trailingArmMounts[side])).toBeLessThanOrEqual(value.rearHub.trailingArmBushingComplianceMm);
+                expect(distance(end, result.trailingArmMounts[side])).toBeLessThanOrEqual(value.rearHub.trailingArmBushingMaxDeflectionMm);
                 rigid(result, side).forEach((length, index) => expect(length).toBeCloseTo(rigid(reference, side)[index], 7));
             }
         }
@@ -133,7 +133,7 @@ describe("solved suspension snapshot", () => {
         }
         expect(changed.rearSolution!.mainOuterMounts).toEqual(original.rearSolution!.mainOuterMounts);
         expect(rotationAngleRad(changed.rearSolution!.rotations[0])).toBeGreaterThan(0.01);
-        expect(changed.rearSolution!.bushingOffsetsMm[0]).toBeLessThanOrEqual(value.rearHub.trailingArmBushingComplianceMm);
+        expect(changed.rearSolution!.bushingOffsetsMm[0]).toBeLessThanOrEqual(value.rearHub.trailingArmBushingMaxDeflectionMm);
         expect(changed.camberArmOuterMounts![0]).not.toEqual(original.camberArmOuterMounts![0]);
         const inner = changed.camberArmMounts[0];
         const outer = changed.camberArmOuterMounts![0];

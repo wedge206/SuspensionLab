@@ -26,8 +26,10 @@ function hubDimensions(hub: SuspensionProject["rearHub"]): [number, number, numb
 }
 
 describe("rear wheel geometry", () => {
-    it("places the hub centre above and outward of the lower arm midpoint at rest", () => {
-        const result = solveSuspension(project());
+    it.each([150, 94])("places the hub centre above and %i mm outward of the lower arm midpoint at rest", (spacing) => {
+        const value = project();
+        value.rearHub.rearHubSpacingMm = spacing;
+        const result = solveSuspension(value);
         for (const side of [0, 1] as const) {
             const face = result.rearWheelFaces![side];
             const main = result.rearSolution!.mainOuterMounts[side];
@@ -37,7 +39,7 @@ describe("rear wheel geometry", () => {
             expect(face.heightPoint[0]).toBeCloseTo(mid[0]);
             expect(face.heightPoint[1]).toBeCloseTo(mid[1]);
             expect(face.heightPoint[2]).toBeCloseTo(mid[2] + 60);
-            expect(face.center[1]).toBeCloseTo(mid[1] + sign * 94);
+            expect(face.center[1]).toBeCloseTo(mid[1] + sign * spacing);
             expect(face.normal[1]).toBeCloseTo(sign);
             expect(result.rearTireCenters![side][1]).toBeCloseTo(face.center[1] + sign * -42);
         }

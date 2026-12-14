@@ -62,7 +62,8 @@ describe("project template assignments", () => {
         expect(loadProjects().projects[0].rearSuspension.mainArmInnerMountHeightMm).toBe(250);
         expect(loadProjects().projects[0].rearSuspension.frontToRearLengthMm).toBe(1900);
         expect(loadProjects().projects[0].rearSuspension).toMatchObject({
-            toeArmInnerMountWidthMm: 685, toeArmInnerMountHeightMm: 260, toeArmMainArmWidthMm: 201,
+            mainArmInnerMountWidthMm: 750,
+            toeArmInnerMountWidthMm: 570, toeArmInnerMountHeightMm: 250, toeArmMainArmWidthMm: 220,
         });
     });
 
@@ -137,7 +138,8 @@ describe("project template assignments", () => {
         expect((await readProjectFile(file)).rearSuspension.mainArmInnerMountHeightMm).toBe(250);
         expect((await readProjectFile(file)).rearSuspension.frontToRearLengthMm).toBe(1900);
         expect((await readProjectFile(file)).rearSuspension).toMatchObject({
-            toeArmInnerMountWidthMm: 685, toeArmInnerMountHeightMm: 260, toeArmMainArmWidthMm: 201,
+            mainArmInnerMountWidthMm: 750,
+            toeArmInnerMountWidthMm: 570, toeArmInnerMountHeightMm: 250, toeArmMainArmWidthMm: 220,
         });
     });
 });

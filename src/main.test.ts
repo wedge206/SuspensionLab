@@ -3,8 +3,10 @@ import {afterEach, expect, it, vi} from "vitest";
 const controls = vi.hoisted(() => ({
     scrub: Object.assign(new EventTarget(), {checked: true}),
     ticks: Object.assign(new EventTarget(), {checked: true}),
+    wheel: Object.assign(new EventTarget(), {checked: false}),
     setScrub: vi.fn(),
     setTicks: vi.fn(),
+    setWheel: vi.fn(),
     selectAlignmentTab: vi.fn(),
     onSuspensionDrag: undefined as ((axle: "front" | "rear") => void) | undefined,
 }));
@@ -14,6 +16,7 @@ vi.mock("./ui/elements", () => ({
     getUiElements: () => ({
         scrubGeometryToggle: controls.scrub,
         tickMarksToggle: controls.ticks,
+        wheelToggle: controls.wheel,
     }),
 }));
 vi.mock("./ui/inputs", () => ({bindInputs: vi.fn()}));
@@ -40,6 +43,7 @@ vi.mock("./viewer/scene", () => ({
         }
         setScrubRadiusGeometryVisible = controls.setScrub;
         setRearTickMarksVisible = controls.setTicks;
+        setWheelVisible = controls.setWheel;
         update() {}
         dispose() {}
     },
@@ -74,6 +78,7 @@ it("renders the page before binding the theme selector", async () => {
 
     await import("./main");
     await vi.waitFor(() => expect(controls.setTicks).toHaveBeenCalledWith(true));
+    expect(controls.setWheel).toHaveBeenCalledWith(false);
     controls.onSuspensionDrag!("rear");
     expect(controls.selectAlignmentTab).toHaveBeenCalledWith("rear");
     controls.onSuspensionDrag!("front");
@@ -85,6 +90,12 @@ it("renders the page before binding the theme selector", async () => {
     controls.ticks.checked = true;
     controls.ticks.dispatchEvent(new Event("change"));
     expect(controls.setTicks).toHaveBeenLastCalledWith(true);
+    controls.wheel.checked = false;
+    controls.wheel.dispatchEvent(new Event("change"));
+    expect(controls.setWheel).toHaveBeenLastCalledWith(false);
+    controls.wheel.checked = true;
+    controls.wheel.dispatchEvent(new Event("change"));
+    expect(controls.setWheel).toHaveBeenLastCalledWith(true);
     expect(app.innerHTML).toBe("<header>toolbar</header>");
     expect(append).toHaveBeenCalledWith(lightTheme);
     expect(select.value).toBe("dark");

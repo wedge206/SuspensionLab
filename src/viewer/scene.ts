@@ -96,6 +96,10 @@ export class ChassisScene {
         this.geometryBuilder.setRearTickMarksVisible(visible);
     }
 
+    setWheelVisible(visible: boolean): void {
+        this.geometryBuilder.setWheelVisible(visible);
+    }
+
     dispose(): void {
         this.interaction.dispose();
         this.rendering.dispose();

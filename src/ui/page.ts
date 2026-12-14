@@ -18,6 +18,10 @@ ${renderSidebar()}    <section class="analysis-area">
             <input id="show-tick-marks" type="checkbox" checked />
             <span>Show Tick Marks</span>
           </label>
+          <label for="show-wheel">
+            <input id="show-wheel" type="checkbox" />
+            <span>Show Wheel</span>
+          </label>
         </div>
         <div class="viewport-hint">Drag to orbit · hover and drag a ball joint vertically to move the arm</div>
       </div>

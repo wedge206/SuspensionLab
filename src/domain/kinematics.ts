@@ -172,7 +172,8 @@ export function solveSuspension(project: SuspensionProject) {
         staticRearSolution, staticTrailingArms,
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
         rearWheelFaces, rearTireCenters,
-        tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, rearAlignment, angleMarkers,
+        tireWidthMm: tire.tireSectionWidthMm, wheelDiameterMm: tire.wheelDiameterIn * 25.4,
+        groundAxisPoints, alignment, rearAlignment, angleMarkers,
         strutOutOfRange,
         rackHousingWidthMm: rack.housingWidthMm, geometryMessage, geometryStatusKey,
     };

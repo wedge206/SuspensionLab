@@ -15,6 +15,7 @@ const GROUND_COMPASS_TIP_X_PX = 500;
 const GROUND_COMPASS_LENGTH_SCALE = 0.75;
 const REAR_TICK_LENGTH_MM = 70;
 const DRAG_GLOW_TEXTURE_SIZE = 64;
+const WHEEL_RIM_THICKNESS_MM = 12;
 
 function createDragGlowTexture(): THREE.DataTexture {
     const size = DRAG_GLOW_TEXTURE_SIZE;
@@ -34,6 +35,89 @@ function createDragGlowTexture(): THREE.DataTexture {
     texture.minFilter = THREE.LinearFilter;
     texture.needsUpdate = true;
     return texture;
+}
+
+class WheelRim extends THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial> {
+    private lipGeometry = new THREE.RingGeometry(0, 1, 96).rotateX(Math.PI / 2);
+    private readonly lips: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial>[];
+    private readonly innerBarrel: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>;
+    private radiusMm = 0;
+
+    constructor() {
+        super(
+            new THREE.CylinderGeometry(1, 1, 1, 96, 1, true),
+            new THREE.MeshStandardMaterial({color: 0x929a9c, roughness: 0.5, side: THREE.DoubleSide}),
+        );
+        const shape = new THREE.Shape();
+        shape.moveTo(0.12, -0.11);
+        shape.lineTo(1, -0.07);
+        shape.lineTo(1, 0.07);
+        shape.lineTo(0.12, 0.11);
+        shape.closePath();
+        const spokeGeometry = new THREE.ExtrudeGeometry(shape, {depth: 0.035, bevelEnabled: false})
+            .rotateX(Math.PI / 2)
+            .translate(0, 0.0175, 0);
+        for (let index = 0; index < 5; index++) {
+            const spoke = new THREE.Mesh(spokeGeometry, this.material);
+            spoke.position.y = 0.46;
+            spoke.rotation.y = index * 2 * Math.PI / 5;
+            this.add(spoke);
+        }
+        const center = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 32), this.material);
+        center.position.y = 0.46;
+        this.add(center);
+        this.lips = [-0.5, 0.5].map((offset) => {
+            const lip = new THREE.Mesh(this.lipGeometry, this.material);
+            lip.position.y = offset;
+            this.add(lip);
+            return lip;
+        });
+        this.innerBarrel = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), this.material);
+        this.add(this.innerBarrel);
+    }
+
+    setSize(radiusMm: number, widthMm: number): void {
+        this.scale.set(radiusMm, widthMm, radiusMm);
+        if (radiusMm !== this.radiusMm) {
+            const innerRadius = Math.max(0, 1 - WHEEL_RIM_THICKNESS_MM / radiusMm);
+            this.lipGeometry.dispose();
+            this.lipGeometry = new THREE.RingGeometry(innerRadius, 1, 96).rotateX(Math.PI / 2);
+            for (const lip of this.lips) lip.geometry = this.lipGeometry;
+            this.innerBarrel.scale.set(innerRadius, 1, innerRadius);
+            this.radiusMm = radiusMm;
+        }
+    }
+}
+
+class TireSidewalls extends THREE.Group {
+    private geometry = new THREE.RingGeometry(0, 1, 96).rotateX(Math.PI / 2);
+    private readonly material = new THREE.MeshStandardMaterial({
+        color: 0x303536, roughness: 0.92, side: THREE.DoubleSide,
+    });
+    private readonly sides = [-0.5, 0.5].map((offset) => {
+        const side = new THREE.Mesh(this.geometry, this.material);
+        side.position.y = offset;
+        this.add(side);
+        return side;
+    });
+    private innerRadius = 0;
+
+    update(tire: THREE.Mesh, innerRadius: number): void {
+        this.position.copy(tire.position);
+        this.quaternion.copy(tire.quaternion);
+        this.scale.copy(tire.scale);
+        if (innerRadius !== this.innerRadius) {
+            this.geometry.dispose();
+            this.geometry = new THREE.RingGeometry(innerRadius, 1, 96).rotateX(Math.PI / 2);
+            for (const side of this.sides) side.geometry = this.geometry;
+            this.innerRadius = innerRadius;
+        }
+    }
+
+    dispose(): void {
+        this.geometry.dispose();
+        this.material.dispose();
+    }
 }
 
 // Each arm's outer end is fixed to the hub and its inner end is a free joint, so the arm spins about
@@ -262,6 +346,7 @@ export class SceneGeometryBuilder {
     rearTickMarksVisible = true;
     rearTickMarksAvailable = false;
     rearWheelsAvailable = false;
+    wheelVisible = true;
     groundGeometry!: GroundSceneGeometry;
     private readonly dragGlowTexture = createDragGlowTexture();
     private readonly dragGlows: THREE.Sprite[] = [];
@@ -493,6 +578,8 @@ export class SceneGeometryBuilder {
             new THREE.MeshStandardMaterial({color: 0x303536, roughness: 0.92, side: THREE.DoubleSide}),
         ),
     ];
+    readonly wheelRims = [new WheelRim(), new WheelRim()];
+    readonly tireSidewalls = [new TireSidewalls(), new TireSidewalls()];
     readonly rearHubCircles = [
         new THREE.LineLoop(
             new THREE.BufferGeometry(),
@@ -517,6 +604,8 @@ export class SceneGeometryBuilder {
             new THREE.MeshStandardMaterial({color: 0x303536, roughness: 0.92, side: THREE.DoubleSide}),
         ),
     ];
+    readonly rearWheelRims = [new WheelRim(), new WheelRim()];
+    readonly rearTireSidewalls = [new TireSidewalls(), new TireSidewalls()];
     readonly rearTireGroundOutlines = [
         new THREE.LineLoop(
             new THREE.BufferGeometry(),
@@ -634,9 +723,10 @@ export class SceneGeometryBuilder {
             this.rearOuterMountConnections, this.rearHubFaces, this.rearToeArms, this.rearCamberArms, this.rearTrailingArms, this.rearTickMarks,
             ...this.ballJoints, ...this.steeringRackPivots,
             ...this.topMountPoints, ...this.steeringPivots, ...this.hubFaces, this.hubFaceExtensions,
-            this.hubConstructionLines, ...this.hubFaceCircles, ...this.tireTreads, ...this.tireGroundOutlines,
+            this.hubConstructionLines, ...this.hubFaceCircles, ...this.tireTreads, ...this.wheelRims,
+            ...this.tireSidewalls, ...this.tireGroundOutlines,
             ...this.steeringAxisGroundLines, ...this.tireCenterGroundLines,
-            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads,
+            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads, ...this.rearWheelRims, ...this.rearTireSidewalls,
             ...this.rearTireGroundOutlines,
         );
         [...this.steeringAxisGroundLines, ...this.tireCenterGroundLines].forEach((line) => {
@@ -653,7 +743,7 @@ export class SceneGeometryBuilder {
             ground, points, rearMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, toeArmMounts,
             rearSolution, rackPivots, topMounts, knucklePoints, knuckleValid,
             staticRearSolution, staticTrailingArms,
-            hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, groundAxisPoints,
+            hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, wheelDiameterMm, groundAxisPoints,
             rearWheelFaces, rearTireCenters,
             alignment, rearAlignment, angleMarkers, strutOutOfRange,
             rackHousingWidthMm, geometryMessage, geometryStatusKey,
@@ -718,6 +808,11 @@ export class SceneGeometryBuilder {
                     );
                     const radius = tireDiameterMm / 2;
                     tire.scale.set(radius, tireWidthMm, radius);
+                    const rim = this.rearWheelRims[index];
+                    rim.position.copy(tire.position);
+                    rim.quaternion.copy(tire.quaternion);
+                    rim.setSize(wheelDiameterMm / 2, tireWidthMm);
+                    this.rearTireSidewalls[index].update(tire, wheelDiameterMm / tireDiameterMm);
                     const horizontalLength = Math.hypot(face.normal[0], face.normal[1]);
                     const widthDirection = new THREE.Vector2(
                         face.normal[0] / horizontalLength, face.normal[1] / horizontalLength,
@@ -815,6 +910,11 @@ export class SceneGeometryBuilder {
             );
             const radius = tireDiameterMm / 2;
             tire.scale.set(radius, tireWidthMm, radius);
+            const rim = this.wheelRims[index];
+            rim.position.copy(tire.position);
+            rim.quaternion.copy(tire.quaternion);
+            rim.setSize(wheelDiameterMm / 2, tireWidthMm);
+            this.tireSidewalls[index].update(tire, wheelDiameterMm / tireDiameterMm);
             const horizontalNormalLength = Math.hypot(hubFace.normal[0], hubFace.normal[1]);
             const widthDirection = new THREE.Vector2(
                 hubFace.normal[0] / horizontalNormalLength,
@@ -947,6 +1047,18 @@ export class SceneGeometryBuilder {
         this.rearTickMarks.visible = visible && this.rearTickMarksAvailable;
     }
 
+    setWheelVisible(visible: boolean): void {
+        this.wheelVisible = visible;
+        this.wheelRims.forEach((rim, index) => {
+            rim.visible = visible && this.tireTreads[index].visible;
+            this.tireSidewalls[index].visible = rim.visible;
+        });
+        this.rearWheelRims.forEach((rim, index) => {
+            rim.visible = visible && this.rearTireTreads[index].visible;
+            this.rearTireSidewalls[index].visible = rim.visible;
+        });
+    }
+
     setKnuckleVisibility(visible: boolean): void {
         this.steeringPivots.forEach((point) => {
             point.visible = visible;
@@ -956,6 +1068,10 @@ export class SceneGeometryBuilder {
         });
         this.tireTreads.forEach((tire) => {
             tire.visible = visible;
+        });
+        this.wheelRims.forEach((rim, index) => {
+            rim.visible = visible && this.wheelVisible;
+            this.tireSidewalls[index].visible = rim.visible;
         });
         this.tireGroundOutlines.forEach((outline) => {
             outline.visible = visible;
@@ -977,15 +1093,27 @@ export class SceneGeometryBuilder {
         this.rearTickMarks.visible = visible && this.rearTickMarksVisible && this.rearTickMarksAvailable;
         const wheels = visible && this.rearWheelsAvailable;
         for (const object of [
-            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads, ...this.rearTireGroundOutlines,
+            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads,
+            ...this.rearTireGroundOutlines,
         ]) object.visible = wheels;
+        this.rearWheelRims.forEach((rim, index) => {
+            rim.visible = wheels && this.wheelVisible;
+            this.rearTireSidewalls[index].visible = rim.visible;
+        });
     }
 
     dispose(): void {
         for (const glow of this.dragGlows) glow.material.dispose();
         this.dragGlowTexture.dispose();
+        for (const sidewalls of [...this.tireSidewalls, ...this.rearTireSidewalls]) sidewalls.dispose();
+        for (const rim of [...this.wheelRims, ...this.rearWheelRims]) {
+            const geometries = new Set(rim.children.flatMap((child) =>
+                child instanceof THREE.Mesh ? [child.geometry] : []));
+            for (const geometry of geometries) geometry.dispose();
+        }
         for (const object of [
-            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads, ...this.rearTireGroundOutlines,
+            ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads, ...this.rearWheelRims,
+            ...this.rearTireGroundOutlines,
         ]) {
             object.geometry.dispose();
             (object.material as THREE.Material).dispose();
@@ -1040,7 +1168,7 @@ export class SceneGeometryBuilder {
             circle.geometry.dispose();
             circle.material.dispose();
         }
-        for (const tire of this.tireTreads) {
+        for (const tire of [...this.tireTreads, ...this.wheelRims]) {
             tire.geometry.dispose();
             tire.material.dispose();
         }

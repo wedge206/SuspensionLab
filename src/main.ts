@@ -29,6 +29,9 @@ elements.scrubGeometryToggle.addEventListener("change", () => {
 elements.tickMarksToggle.addEventListener("change", () => {
     viewer?.setRearTickMarksVisible(elements.tickMarksToggle.checked);
 });
+elements.wheelToggle.addEventListener("change", () => {
+    viewer?.setWheelVisible(elements.wheelToggle.checked);
+});
 const renderers = createUiRenderers(state, elements, (project) => viewer?.update(project));
 const themeLoadError = bindTheme(themeSelect, lightTheme, (message) => renderers.showNotice(message, "error"));
 const manager = bindProjectManager(state, elements, renderers);
@@ -49,6 +52,7 @@ void import("./viewer/scene").then(({ChassisScene: Scene}) => {
     );
     viewer.setScrubRadiusGeometryVisible(elements.scrubGeometryToggle.checked);
     viewer.setRearTickMarksVisible(elements.tickMarksToggle.checked);
+    viewer.setWheelVisible(elements.wheelToggle.checked);
     viewer.update(state.current);
 }).catch(() => {
     document.querySelector("#viewport")!.innerHTML =

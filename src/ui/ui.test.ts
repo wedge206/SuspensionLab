@@ -51,7 +51,7 @@ describe("UI composition", () => {
         expect(page).toContain(renderToolbar());
         expect(page).toContain(renderSidebar());
         expect(page).toContain(renderAlignmentPanel());
-        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "tab-settings", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
+        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "tab-settings", "viewport", "show-scrub-geometry", "show-tick-marks", "show-wheel", "toe-total", "notice"]) {
             expect(page.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
         }
         expect(page).toContain("<h2 id=\"alignment-heading\">Dynamic Alignment</h2>");
@@ -62,6 +62,7 @@ describe("UI composition", () => {
         expect(page).toMatch(/id="alignment-tab-front"[\s\S]*id="toe-total"[\s\S]*id="camber-values"[\s\S]*id="caster-values"/);
         expect(page).toMatch(/id="alignment-tab-rear"[\s\S]*id="rear-toe-total"[\s\S]*id="rear-camber-values"/);
         expect(page).toMatch(/id="show-scrub-geometry"[\s\S]*id="show-tick-marks" type="checkbox" checked/);
+        expect(page).toMatch(/id="show-tick-marks"[\s\S]*id="show-wheel" type="checkbox" \/>/);
     });
 
     it("places the theme selector immediately before Reset", () => {

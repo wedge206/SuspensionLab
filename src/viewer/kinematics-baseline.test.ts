@@ -25,6 +25,201 @@ describe("viewer kinematics behavior", () => {
         return {builder: new SceneGeometryBuilder(notices, alignment), notices, alignment};
     }
 
+    it("renders five equally spaced spokes and a hub on the outward face of every rim", () => {
+        const {builder} = makeBuilder();
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        builder.initialize(calculateGroundStations(project));
+        const rims = [...builder.wheelRims, ...builder.rearWheelRims];
+        const geometries: THREE.BufferGeometry[] = [];
+        for (const rim of rims) {
+            expect(rim.children).toHaveLength(9);
+            for (let index = 0; index < 5; index++) {
+                const spoke = rim.children[index];
+                expect(spoke).toBeInstanceOf(THREE.Mesh);
+                if (!(spoke instanceof THREE.Mesh)) throw new Error("Expected a spoke mesh");
+                expect(spoke.rotation.y).toBeCloseTo(index * 2 * Math.PI / 5);
+                expect(spoke.position.y).toBeCloseTo(0.46);
+                expect(spoke.material).toBe(rim.material);
+                expect(spoke.geometry).toBe((rim.children[0] as THREE.Mesh).geometry);
+            }
+            const hub = rim.children[5];
+            expect(hub).toBeInstanceOf(THREE.Mesh);
+            if (!(hub instanceof THREE.Mesh)) throw new Error("Expected a wheel hub mesh");
+            expect(hub.position.y).toBeCloseTo(0.46);
+            geometries.push((rim.children[0] as THREE.Mesh).geometry, hub.geometry);
+        }
+        const disposals = geometries.map((geometry) => vi.spyOn(geometry, "dispose"));
+        for (const diameter of [15, 17]) {
+            project.wheelTire.wheelDiameterIn = diameter;
+            project.rearSuspension.leftVerticalOffsetMm = diameter === 15 ? 0 : 20;
+            const snapshot = solveSuspension(project);
+            builder.update(snapshot);
+            const normals = [...snapshot.trueHubFaces, ...snapshot.rearWheelFaces!].map((face) =>
+                new THREE.Vector3(...face.normal).normalize());
+            rims.forEach((rim, index) => {
+                const hub = rim.children[5];
+                rim.updateMatrixWorld(true);
+                const outward = hub.getWorldPosition(new THREE.Vector3()).sub(rim.position);
+                expect(outward.distanceTo(normals[index].multiplyScalar(snapshot.tireWidthMm * 0.46))).toBeLessThan(1e-8);
+                expect(rim.scale.x).toBeCloseTo(diameter * 25.4 / 2);
+            });
+        }
+        builder.setWheelVisible(false);
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        builder.update(solveSuspension(project));
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        builder.setWheelVisible(true);
+        expect(rims.every((rim) => rim.visible)).toBe(true);
+        builder.dispose();
+        expect(disposals.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+    });
+
+    it("keeps the rim 12 mm thick across its width as the wheel diameter changes", () => {
+        const {builder} = makeBuilder();
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        builder.initialize(calculateGroundStations(project));
+        const rims = [...builder.wheelRims, ...builder.rearWheelRims];
+        let lastDisposals: ReturnType<typeof vi.spyOn>[] = [];
+        for (const diameter of [15, 17]) {
+            project.wheelTire.wheelDiameterIn = diameter;
+            builder.update(solveSuspension(project));
+            expect(lastDisposals.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+            lastDisposals = rims.map((rim) => {
+                const [inner, outer, barrel] = rim.children.slice(6);
+                if (!(inner instanceof THREE.Mesh) || !(outer instanceof THREE.Mesh)
+                    || !(inner.geometry instanceof THREE.RingGeometry)
+                    || !(barrel instanceof THREE.Mesh) || !(barrel.geometry instanceof THREE.CylinderGeometry)) {
+                    throw new Error("Expected rim lip and barrel meshes");
+                }
+                expect(inner.position.y).toBe(-0.5);
+                expect(outer.position.y).toBe(0.5);
+                expect(inner.geometry).toBe(outer.geometry);
+                expect(inner.material).toBe(rim.material);
+                expect(outer.material).toBe(rim.material);
+                expect((inner.geometry.parameters.outerRadius - inner.geometry.parameters.innerRadius) * rim.scale.x)
+                    .toBeCloseTo(12);
+                expect(barrel.material).toBe(rim.material);
+                expect(barrel.scale.x).toBeCloseTo(inner.geometry.parameters.innerRadius);
+                expect(barrel.scale.z).toBeCloseTo(inner.geometry.parameters.innerRadius);
+                expect(barrel.position.y).toBe(0);
+                expect(barrel.scale.y * barrel.geometry.parameters.height * rim.scale.y).toBeCloseTo(project.wheelTire.tireSectionWidthMm);
+                return vi.spyOn(inner.geometry, "dispose");
+            });
+        }
+        builder.update(solveSuspension(project));
+        expect(lastDisposals.every((dispose) => dispose.mock.calls.length === 0)).toBe(true);
+        builder.setWheelVisible(false);
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        builder.dispose();
+        expect(lastDisposals.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+    });
+
+    it("renders rims inside all tires and follows their size, pose, and visibility", () => {
+        const {builder} = makeBuilder();
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        builder.initialize(calculateGroundStations(project));
+        const scene = new THREE.Scene();
+        builder.addToScene(scene);
+        const rims = [...builder.wheelRims, ...builder.rearWheelRims];
+        const tires = [...builder.tireTreads, ...builder.rearTireTreads];
+        const sidewalls = [...builder.tireSidewalls, ...builder.rearTireSidewalls];
+        const disposals = rims.map((rim) => ({
+            geometry: vi.spyOn(rim.geometry, "dispose"),
+            material: vi.spyOn(rim.material, "dispose"),
+        }));
+        expect(rims.every((rim) => scene.children.includes(rim))).toBe(true);
+        expect(sidewalls.every((sidewall) => scene.children.includes(sidewall))).toBe(true);
+
+        let previousGeometries: THREE.RingGeometry[] = [];
+        let replacedDisposals: ReturnType<typeof vi.spyOn>[] = [];
+        for (const diameter of [15, 17]) {
+            project.wheelTire.wheelDiameterIn = diameter;
+            project.rearSuspension.leftVerticalOffsetMm = diameter === 15 ? 0 : 20;
+            const snapshot = solveSuspension(project);
+            expect(snapshot.rearWheelFaces).not.toBeNull();
+            builder.update(snapshot);
+            expect(replacedDisposals.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+            for (const [index, rim] of rims.entries()) {
+                const tire = tires[index];
+                const sidewall = sidewalls[index];
+                expect(rim.visible).toBe(true);
+                expect(rim.position.toArray()).toEqual(tire.position.toArray());
+                expect(rim.quaternion.toArray()).toEqual(tire.quaternion.toArray());
+                expect(rim.scale.toArray()).toEqual([diameter * 25.4 / 2, snapshot.tireWidthMm, diameter * 25.4 / 2]);
+                expect(rim.scale.x).toBeLessThan(tire.scale.x);
+                expect(sidewall.visible).toBe(true);
+                expect(sidewall.position.toArray()).toEqual(tire.position.toArray());
+                expect(sidewall.quaternion.toArray()).toEqual(tire.quaternion.toArray());
+                expect(sidewall.scale.toArray()).toEqual(tire.scale.toArray());
+                expect(sidewall.children).toHaveLength(2);
+                for (const [sideIndex, side] of sidewall.children.entries()) {
+                    expect(side).toBeInstanceOf(THREE.Mesh);
+                    if (!(side instanceof THREE.Mesh) || !(side.geometry instanceof THREE.RingGeometry)) {
+                        throw new Error("Expected a sidewall ring mesh");
+                    }
+                    expect(side.position.y).toBe(sideIndex === 0 ? -0.5 : 0.5);
+                    expect(side.geometry.parameters.innerRadius * tire.scale.x).toBeCloseTo(diameter * 25.4 / 2);
+                    expect(side.geometry.parameters.outerRadius * tire.scale.x).toBeCloseTo(snapshot.tireDiameterMm / 2);
+                    if (diameter === 17) expect(side.geometry).not.toBe(previousGeometries[index]);
+                }
+            }
+            previousGeometries = sidewalls.map((sidewall) => {
+                const side = sidewall.children[0];
+                if (!(side instanceof THREE.Mesh) || !(side.geometry instanceof THREE.RingGeometry)) {
+                    throw new Error("Expected a sidewall ring mesh");
+                }
+                return side.geometry;
+            });
+            replacedDisposals = previousGeometries.map((geometry) => vi.spyOn(geometry, "dispose"));
+        }
+
+        builder.setWheelVisible(false);
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => !sidewall.visible)).toBe(true);
+        expect(tires.every((tire) => tire.visible)).toBe(true);
+        builder.update(solveSuspension(project));
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => !sidewall.visible)).toBe(true);
+        builder.setWheelVisible(true);
+        expect(rims.every((rim) => rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => sidewall.visible)).toBe(true);
+
+        project.steeringRack.tieRodLengthMm = 1;
+        project.rearSuspension.mainArmLengthMm = 1;
+        builder.update(solveSuspension(project));
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => !sidewall.visible)).toBe(true);
+        builder.setWheelVisible(false);
+        builder.setWheelVisible(true);
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        project.steeringRack.tieRodLengthMm = 338;
+        project.rearSuspension.mainArmLengthMm = 400;
+        builder.update(solveSuspension(project));
+        expect(rims.every((rim) => rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => sidewall.visible)).toBe(true);
+        builder.setWheelVisible(false);
+        project.rearSuspension.mainArmLengthMm = 1;
+        builder.update(solveSuspension(project));
+        project.rearSuspension.mainArmLengthMm = 400;
+        builder.update(solveSuspension(project));
+        expect(rims.every((rim) => !rim.visible)).toBe(true);
+        expect(sidewalls.every((sidewall) => !sidewall.visible)).toBe(true);
+        const sidewallMaterials = sidewalls.map((sidewall) => {
+            const side = sidewall.children[0];
+            if (!(side instanceof THREE.Mesh) || !(side.material instanceof THREE.Material)) {
+                throw new Error("Expected a sidewall material");
+            }
+            return vi.spyOn(side.material, "dispose");
+        });
+        builder.dispose();
+        expect(replacedDisposals.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+        expect(sidewallMaterials.every((dispose) => dispose.mock.calls.length === 1)).toBe(true);
+        for (const disposal of disposals) {
+            expect(disposal.geometry).toHaveBeenCalledOnce();
+            expect(disposal.material).toHaveBeenCalledOnce();
+        }
+    });
+
     it("derives each tick's axial rotation from the hub: zero at rest, changing as the suspension moves", () => {
         const {builder} = makeBuilder();
         const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");

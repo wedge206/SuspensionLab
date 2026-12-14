@@ -5,6 +5,8 @@ const controls = vi.hoisted(() => ({
     ticks: Object.assign(new EventTarget(), {checked: true}),
     setScrub: vi.fn(),
     setTicks: vi.fn(),
+    selectAlignmentTab: vi.fn(),
+    onSuspensionDrag: undefined as ((axle: "front" | "rear") => void) | undefined,
 }));
 
 vi.mock("./ui/page", () => ({renderPage: () => "<header>toolbar</header>"}));
@@ -24,11 +26,18 @@ vi.mock("./ui/renderers", () => ({
         renderProjectSelect: vi.fn(),
         renderGeometry: vi.fn(),
         renderAlignmentMeasurements: vi.fn(),
+        selectAlignmentTab: controls.selectAlignmentTab,
         showNotice: vi.fn(),
     }),
 }));
 vi.mock("./viewer/scene", () => ({
     ChassisScene: class {
+        constructor(
+            _host: unknown, _onChange: unknown, _onError: unknown, _onAlignment: unknown, _project: unknown,
+            onSuspensionDrag: (axle: "front" | "rear") => void,
+        ) {
+            controls.onSuspensionDrag = onSuspensionDrag;
+        }
         setScrubRadiusGeometryVisible = controls.setScrub;
         setRearTickMarksVisible = controls.setTicks;
         update() {}
@@ -65,6 +74,10 @@ it("renders the page before binding the theme selector", async () => {
 
     await import("./main");
     await vi.waitFor(() => expect(controls.setTicks).toHaveBeenCalledWith(true));
+    controls.onSuspensionDrag!("rear");
+    expect(controls.selectAlignmentTab).toHaveBeenCalledWith("rear");
+    controls.onSuspensionDrag!("front");
+    expect(controls.selectAlignmentTab).toHaveBeenCalledWith("front");
     controls.ticks.checked = false;
     controls.ticks.dispatchEvent(new Event("change"));
     expect(controls.setTicks).toHaveBeenLastCalledWith(false);

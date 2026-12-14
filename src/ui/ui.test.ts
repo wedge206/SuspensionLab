@@ -54,6 +54,13 @@ describe("UI composition", () => {
         for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "tab-settings", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
             expect(page.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
         }
+        expect(page).toContain("<h2 id=\"alignment-heading\">Dynamic Alignment</h2>");
+        expect(page).toContain("aria-controls=\"alignment-tab-front\" data-tab=\"front\">Front</button>");
+        expect(page).toContain("aria-controls=\"alignment-tab-rear\" data-tab=\"rear\">Rear</button>");
+        expect(page).toContain("<div class=\"tab-pane active\" id=\"alignment-tab-front\"");
+        expect(page).toContain("<div class=\"tab-pane\" id=\"alignment-tab-rear\"");
+        expect(page).toMatch(/id="alignment-tab-front"[\s\S]*id="toe-total"[\s\S]*id="camber-values"[\s\S]*id="caster-values"/);
+        expect(page).toMatch(/id="alignment-tab-rear"[\s\S]*id="rear-toe-total"[\s\S]*id="rear-camber-values"/);
         expect(page).toMatch(/id="show-scrub-geometry"[\s\S]*id="show-tick-marks" type="checkbox" checked/);
     });
 
@@ -177,6 +184,7 @@ describe("UI bindings", () => {
         renderGeometry: vi.fn(),
         renderProjectSelect: vi.fn(),
         renderAlignmentMeasurements: vi.fn(),
+        selectAlignmentTab: vi.fn(),
     };
 
     beforeEach(() => {
@@ -621,12 +629,57 @@ describe("UI bindings", () => {
             camberDeg: [2, -3], casterDeg: [4, 5],
             scrubRadiusMm: [null, 12.34], motionRatio: [0.1234, null],
             wheelRateNPerMm: [7.89, null],
-        });
+        }, {toeMm: [0.5, 0.6], totalToeMm: 1.1, camberDeg: [1, -2]});
         expect(getNode("#toe-total").textContent).toBe("-1.1 mm total");
         expect(getNode("#scrub-radius-values").textContent).toBe("Left — · Right 12.3 mm");
         expect(getNode("#motion-ratio-values").textContent).toBe("Left 0.123 · Right —");
+        expect(getNode("#rear-toe-total").textContent).toBe("1.1 mm total");
+        expect(getNode("#rear-toe-sides").textContent).toBe("Left 0.5 mm · Right 0.6 mm");
+        expect(getNode("#rear-camber-values").textContent).toBe("Left 1.0° · Right -2.0°");
         ui.renderAlignmentMeasurements(null);
         expect(getNode("#toe-total").textContent).toBe("Unavailable");
         expect(getNode("#toe-sides").textContent).toBe("Geometry constraints cannot be satisfied");
+        expect(getNode("#rear-toe-total").textContent).toBe("Unavailable");
+    });
+
+    it("selects alignment tabs without changing the parameters tab group", () => {
+        const makeItem = (initiallyActive: boolean) => {
+            const classes = new Set(initiallyActive ? ["active"] : []);
+            const attributes: Record<string, string> = {};
+            return {
+                classList: {add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name)},
+                setAttribute: (name: string, value: string) => { attributes[name] = value; },
+                classes, attributes,
+            };
+        };
+        const frontPane = makeItem(true), rearPane = makeItem(false);
+        const frontButton = makeItem(true), rearButton = makeItem(false);
+        const parameterPane = makeItem(true);
+        const group = {
+            querySelectorAll: (selector: string) => selector === ".tab-pane"
+                ? [frontPane, rearPane] : [frontButton, rearButton],
+            querySelector: (selector: string) => ({
+                '.tab-pane[data-tab-pane="front"]': frontPane,
+                '.tab-pane[data-tab-pane="rear"]': rearPane,
+                '.tab-button[data-tab="front"]': frontButton,
+                '.tab-button[data-tab="rear"]': rearButton,
+            } as Record<string, typeof frontPane>)[selector],
+        };
+        vi.stubGlobal("document", {
+            querySelector: (selector: string) => selector === '[data-tab-group="alignment"]' ? group : getNode(selector),
+            querySelectorAll: () => [],
+        });
+        const ui = createUiRenderers(makeState(), getUiElements(), vi.fn());
+        ui.selectAlignmentTab("rear");
+        expect(rearPane.classes.has("active")).toBe(true);
+        expect(frontPane.classes.has("active")).toBe(false);
+        expect(rearButton.attributes["aria-selected"]).toBe("true");
+        expect(frontButton.attributes["aria-selected"]).toBe("false");
+        expect(parameterPane.classes.has("active")).toBe(true);
+        ui.selectAlignmentTab("front");
+        expect(frontPane.classes.has("active")).toBe(true);
+        expect(rearPane.classes.has("active")).toBe(false);
+        expect(frontButton.attributes["aria-selected"]).toBe("true");
+        expect(parameterPane.classes.has("active")).toBe(true);
     });
 });

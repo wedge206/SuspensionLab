@@ -3,7 +3,7 @@ import {SceneRenderer} from "./SceneRenderer";
 import {SceneGeometryBuilder} from "./SceneGeometryBuilder";
 import {SceneInteractionController} from "./SceneInteractionController";
 import type {SuspensionProject} from "../domain/types";
-import type {WheelAlignmentMeasurements} from "../domain/coordinates";
+import type {WheelAlignmentAngles, WheelAlignmentMeasurements} from "../domain/coordinates";
 import {calculateGroundStations, solveSuspension} from "../domain/kinematics";
 
 export class ChassisScene {
@@ -50,8 +50,12 @@ export class ChassisScene {
         private readonly host: HTMLElement,
         private readonly onProjectChange: () => void,
         onGeometryError: (message: string, type?: "error" | "success") => void,
-        onAlignmentUpdate: (measurements: WheelAlignmentMeasurements | null) => void,
+        onAlignmentUpdate: (
+            measurements: WheelAlignmentMeasurements | null,
+            rearMeasurements: WheelAlignmentAngles | null,
+        ) => void,
         initialProject: SuspensionProject,
+        onSuspensionDrag: (axle: "front" | "rear") => void,
     ) {
         this.rendering = new SceneRenderer(host);
         this.geometryBuilder = new SceneGeometryBuilder(onGeometryError, onAlignmentUpdate);
@@ -72,6 +76,7 @@ export class ChassisScene {
             steeringRackPivots: this.steeringRackPivots,
             rearMainArmOuterMounts: this.rearMainArmOuterMounts,
             onProjectChange: this.onProjectChange,
+            onSuspensionDrag,
             update: (project) => this.update(project),
             getProject: () => this.project,
         });

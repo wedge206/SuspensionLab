@@ -10,6 +10,9 @@ export function getUiElements() {
     const toeTotalOutput = document.querySelector<HTMLElement>("#toe-total")!;
     const toeSidesOutput = document.querySelector<HTMLElement>("#toe-sides")!;
     const camberOutput = document.querySelector<HTMLElement>("#camber-values")!;
+    const rearToeTotalOutput = document.querySelector<HTMLElement>("#rear-toe-total")!;
+    const rearToeSidesOutput = document.querySelector<HTMLElement>("#rear-toe-sides")!;
+    const rearCamberOutput = document.querySelector<HTMLElement>("#rear-camber-values")!;
     const casterOutput = document.querySelector<HTMLElement>("#caster-values")!;
     const scrubRadiusOutput = document.querySelector<HTMLElement>("#scrub-radius-values")!;
     const motionRatioOutput = document.querySelector<HTMLElement>("#motion-ratio-values")!;
@@ -25,7 +28,8 @@ export function getUiElements() {
     }
     return {
         projectSelect, notice, templateDialog, templateSelect, projectNameInput, createProjectButton,
-        toeTotalOutput, toeSidesOutput, camberOutput, casterOutput, scrubRadiusOutput, motionRatioOutput,
+        toeTotalOutput, toeSidesOutput, camberOutput, rearToeTotalOutput, rearToeSidesOutput, rearCamberOutput,
+        casterOutput, scrubRadiusOutput, motionRatioOutput,
         wheelRateOutput, scrubGeometryToggle, tickMarksToggle, parameterInputs,
     };
 }

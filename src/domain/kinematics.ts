@@ -4,7 +4,7 @@ import {
     rearTrailingArmMountPoints, steeredHubFacePoints, steeringKnucklePivotPoints,
     steeringRackPivotPoints, strutMountAngleSegments, strutMountPoints, suspensionMotionRatios,
     tieRodConstrainedKnucklePoints, tireOverallDiameterMm, tireTreadCenter, trueHubFaceGeometry,
-    wheelAlignmentMeasurements,
+    wheelAlignmentAngles, wheelAlignmentMeasurements,
 } from "./coordinates";
 import {FRONT_GEOMETRY_ERROR_CODES, isGeometryError, REAR_GEOMETRY_ERROR_CODES} from "./geometryError";
 import {type RearHubSolution, type RearHubWheelGeometry, rearHubWheelGeometry, solveRearHubs, solveStaticRearHubs} from "./rearHub";
@@ -144,6 +144,9 @@ export function solveSuspension(project: SuspensionProject) {
         [trueHubFaces[0].normal, trueHubFaces[1].normal], points.ballJoint, topMounts, tireDiameterMm,
         tireCenters, suspensionMotionRatios(project), project.suspension.springRateNPerMm,
     ) : null;
+    const rearAlignment = rearWheelFaces
+        ? wheelAlignmentAngles([rearWheelFaces[0].normal, rearWheelFaces[1].normal], tireDiameterMm)
+        : null;
     const angleMarkers = strutMountAngleSegments(neutralStrutMounts, -knuckle.strutMountAngleDeg)
         .map((point, index) => {
             const side: 0 | 1 = index < 2 ? 0 : 1;
@@ -169,7 +172,7 @@ export function solveSuspension(project: SuspensionProject) {
         staticRearSolution, staticTrailingArms,
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
         rearWheelFaces, rearTireCenters,
-        tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, angleMarkers,
+        tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, rearAlignment, angleMarkers,
         strutOutOfRange,
         rackHousingWidthMm: rack.housingWidthMm, geometryMessage, geometryStatusKey,
     };

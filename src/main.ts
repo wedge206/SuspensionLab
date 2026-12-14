@@ -45,6 +45,7 @@ void import("./viewer/scene").then(({ChassisScene: Scene}) => {
         (message, type) => renderers.showNotice(message, type),
         renderers.renderAlignmentMeasurements,
         state.current,
+        renderers.selectAlignmentTab,
     );
     viewer.setScrubRadiusGeometryVisible(elements.scrubGeometryToggle.checked);
     viewer.setRearTickMarksVisible(elements.tickMarksToggle.checked);

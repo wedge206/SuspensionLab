@@ -106,6 +106,8 @@ describe("solved suspension snapshot", () => {
         expect(result.knucklePoints.strutLengths[0]).toBeCloseTo(580, 6);
         expect(result.knucklePoints.strutLengths[1]).toBeCloseTo(580, 6);
         expect(result.alignment?.totalToeMm).not.toBeNull();
+        expect(result.rearAlignment?.toeMm.every(Number.isFinite)).toBe(true);
+        expect(result.rearAlignment?.camberDeg.every(Number.isFinite)).toBe(true);
         expect(result.groundAxisPoints.every((point) => point?.[2] === 0)).toBe(true);
         expect(result.geometryMessage).toBe("");
     });
@@ -204,6 +206,7 @@ describe("solved suspension snapshot", () => {
         expect(result.rearSolution).toBeNull();
         expect(result.knuckleValid).toBe(true);
         expect(result.alignment).not.toBeNull();
+        expect(result.rearAlignment).toBeNull();
         expect(result.geometryStatusKey).toBe("Rear arm lengths cannot reach all outer mounts with the current geometry.");
         value.steeringRack.tieRodLengthMm = 1;
         result = solveSuspension(value);

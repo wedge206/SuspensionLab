@@ -794,6 +794,25 @@ export interface WheelAlignmentMeasurements {
     wheelRateNPerMm: [number | null, number | null];
 }
 
+export interface WheelAlignmentAngles {
+    toeMm: [number, number];
+    totalToeMm: number;
+    camberDeg: [number, number];
+}
+
+export function wheelAlignmentAngles(
+    wheelFaceNormals: [Vec3, Vec3],
+    tireDiameterMm: number,
+): WheelAlignmentAngles {
+    const toeMm = wheelFaceNormals.map((normal) =>
+        normal[0] / Math.abs(normal[1]) * tireDiameterMm
+    ) as [number, number];
+    const camberDeg = wheelFaceNormals.map((normal) =>
+        Math.asin(Math.max(-1, Math.min(1, -normal[2]))) * 180 / Math.PI
+    ) as [number, number];
+    return {toeMm, totalToeMm: toeMm[0] + toeMm[1], camberDeg};
+}
+
 export function suspensionMotionRatios(
     project: SuspensionProject,
 ): [number | null, number | null] {
@@ -892,12 +911,7 @@ export function wheelAlignmentMeasurements(
     motionRatio: [number | null, number | null] = [null, null],
     springRateNPerMm = 50,
 ): WheelAlignmentMeasurements {
-    const toeMm = wheelFaceNormals.map((normal) =>
-        normal[0] / Math.abs(normal[1]) * tireDiameterMm
-    ) as [number, number];
-    const camberDeg = wheelFaceNormals.map((normal) =>
-        Math.asin(Math.max(-1, Math.min(1, -normal[2]))) * 180 / Math.PI
-    ) as [number, number];
+    const {toeMm, totalToeMm, camberDeg} = wheelAlignmentAngles(wheelFaceNormals, tireDiameterMm);
     const casterDeg = ballJoints.map((ballJoint, index) =>
         Math.atan2(
             ballJoint[0] - topMounts[index][0],
@@ -920,7 +934,7 @@ export function wheelAlignmentMeasurements(
     ) as [number | null, number | null];
     return {
         toeMm,
-        totalToeMm: toeMm ? toeMm[0] + toeMm[1] : null,
+        totalToeMm,
         camberDeg,
         casterDeg,
         scrubRadiusMm,

@@ -1,6 +1,6 @@
 import {allProjectFields, getFieldValue} from "../domain/fields";
 import type {SuspensionProject} from "../domain/types";
-import type {WheelAlignmentMeasurements} from "../domain/coordinates";
+import type {WheelAlignmentAngles, WheelAlignmentMeasurements} from "../domain/coordinates";
 import type {UiElements} from "./elements";
 import type {ProjectState} from "./projectManager";
 
@@ -11,6 +11,9 @@ export function createUiRenderers(state: ProjectState, elements: UiElements, upd
         toeTotalOutput,
         toeSidesOutput,
         camberOutput,
+        rearToeTotalOutput,
+        rearToeSidesOutput,
+        rearCamberOutput,
         casterOutput,
         scrubRadiusOutput,
         motionRatioOutput,
@@ -50,33 +53,41 @@ export function createUiRenderers(state: ProjectState, elements: UiElements, upd
         updateViewer(state.current);
     }
 
-    // Tab switching functionality
-    function switchTab(tabName: string): void {
-        // Hide all tab panes
-        const panes = document.querySelectorAll<HTMLDivElement>(".tab-pane");
+    function switchTab(tabName: string, group: HTMLElement): void {
+        const panes = group.querySelectorAll<HTMLDivElement>(".tab-pane");
         panes.forEach((pane) => pane.classList.remove("active"));
 
-        // Remove active class from all buttons
-        const buttons = document.querySelectorAll<HTMLButtonElement>(".tab-button");
+        const buttons = group.querySelectorAll<HTMLButtonElement>(".tab-button");
         buttons.forEach((btn) => btn.classList.remove("active"));
 
-        // Show selected pane and mark button as active
-        const selectedPane = document.querySelector<HTMLDivElement>(`#tab-${tabName}`);
-        const selectedButton = document.querySelector<HTMLButtonElement>(`[data-tab="${tabName}"]`);
+        const selectedPane = group.querySelector<HTMLDivElement>(`.tab-pane[data-tab-pane="${tabName}"]`);
+        const selectedButton = group.querySelector<HTMLButtonElement>(`.tab-button[data-tab="${tabName}"]`);
 
         if (selectedPane) selectedPane.classList.add("active");
-        if (selectedButton) selectedButton.classList.add("active");
+        if (selectedButton) {
+            selectedButton.classList.add("active");
+            buttons.forEach((button) => button.setAttribute("aria-selected", String(button === selectedButton)));
+        }
     }
 
-    // Attach tab button listeners
     document.querySelectorAll<HTMLButtonElement>(".tab-button").forEach((button) => {
         button.addEventListener("click", () => {
             const tabName = button.getAttribute("data-tab");
-            if (tabName) switchTab(tabName);
+            const group = button.closest<HTMLElement>("[data-tab-group]");
+            if (tabName && group) switchTab(tabName, group);
         });
     });
 
-    function renderAlignmentMeasurements(measurements: WheelAlignmentMeasurements | null): void {
+    function selectAlignmentTab(axle: "front" | "rear"): void {
+        const group = document.querySelector<HTMLElement>('[data-tab-group="alignment"]');
+        if (!group) throw new Error("Alignment tab group was not found.");
+        switchTab(axle, group);
+    }
+
+    function renderAlignmentMeasurements(
+        measurements: WheelAlignmentMeasurements | null,
+        rearMeasurements: WheelAlignmentAngles | null = null,
+    ): void {
         if (!measurements) {
             toeTotalOutput.textContent = "Unavailable";
             toeSidesOutput.textContent = "Geometry constraints cannot be satisfied";
@@ -85,34 +96,43 @@ export function createUiRenderers(state: ProjectState, elements: UiElements, upd
             scrubRadiusOutput.textContent = "Unavailable";
             motionRatioOutput.textContent = "Unavailable";
             wheelRateOutput.textContent = "Unavailable";
-            return;
+        } else {
+            toeTotalOutput.textContent = measurements.totalToeMm === null
+                ? "Unavailable"
+                : `${measurements.totalToeMm.toFixed(1)} mm total`;
+            toeSidesOutput.textContent = measurements.toeMm
+                ? `Left ${measurements.toeMm[0].toFixed(1)} mm · Right ${measurements.toeMm[1].toFixed(1)} mm`
+                : "Straight-ahead geometry cannot be satisfied";
+            camberOutput.textContent =
+                `Left ${measurements.camberDeg[0].toFixed(1)}° · Right ${measurements.camberDeg[1].toFixed(1)}°`;
+            casterOutput.textContent =
+                `Left ${measurements.casterDeg[0].toFixed(1)}° · Right ${measurements.casterDeg[1].toFixed(1)}°`;
+            scrubRadiusOutput.textContent = measurements.scrubRadiusMm
+                .map((value) => value === null ? "—" : `${value.toFixed(1)} mm`)
+                .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
+                .join(" · ");
+            motionRatioOutput.textContent = measurements.motionRatio
+                .map((value) => value === null ? "—" : value.toFixed(3))
+                .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
+                .join(" · ");
+            wheelRateOutput.textContent = measurements.wheelRateNPerMm
+                .map((value) => value === null ? "—" : `${value.toFixed(1)} N/mm`)
+                .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
+                .join(" · ");
         }
-        toeTotalOutput.textContent = measurements.totalToeMm === null
-            ? "Unavailable"
-            : `${measurements.totalToeMm.toFixed(1)} mm total`;
-        toeSidesOutput.textContent = measurements.toeMm
-            ? `Left ${measurements.toeMm[0].toFixed(1)} mm · Right ${measurements.toeMm[1].toFixed(1)} mm`
-            : "Straight-ahead geometry cannot be satisfied";
-        camberOutput.textContent =
-            `Left ${measurements.camberDeg[0].toFixed(1)}° · Right ${measurements.camberDeg[1].toFixed(1)}°`;
-        casterOutput.textContent =
-            `Left ${measurements.casterDeg[0].toFixed(1)}° · Right ${measurements.casterDeg[1].toFixed(1)}°`;
-        scrubRadiusOutput.textContent = measurements.scrubRadiusMm
-            .map((value) => value === null ? "—" : `${value.toFixed(1)} mm`)
-            .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
-            .join(" · ");
-        motionRatioOutput.textContent = measurements.motionRatio
-            .map((value) => value === null ? "—" : value.toFixed(3))
-            .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
-            .join(" · ");
-        wheelRateOutput.textContent = measurements.wheelRateNPerMm
-            .map((value) => value === null ? "—" : `${value.toFixed(1)} N/mm`)
-            .map((value, index) => `${index === 0 ? "Left" : "Right"} ${value}`)
-            .join(" · ");
+        rearToeTotalOutput.textContent = rearMeasurements
+            ? `${rearMeasurements.totalToeMm.toFixed(1)} mm total`
+            : "Unavailable";
+        rearToeSidesOutput.textContent = rearMeasurements
+            ? `Left ${rearMeasurements.toeMm[0].toFixed(1)} mm · Right ${rearMeasurements.toeMm[1].toFixed(1)} mm`
+            : "Rear geometry cannot be satisfied";
+        rearCamberOutput.textContent = rearMeasurements
+            ? `Left ${rearMeasurements.camberDeg[0].toFixed(1)}° · Right ${rearMeasurements.camberDeg[1].toFixed(1)}°`
+            : "Unavailable";
     }
 
 
-    return {showNotice, renderProjectSelect, renderGeometry, renderAlignmentMeasurements};
+    return {showNotice, renderProjectSelect, renderGeometry, renderAlignmentMeasurements, selectAlignmentTab};
 }
 
 export type UiRenderers = ReturnType<typeof createUiRenderers>;

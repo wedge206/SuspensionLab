@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {FRONT_PICKUP_STATION_MM} from "../domain/coordinates";
 import type {GroundStations, SuspensionSnapshot} from "../domain/kinematics";
-import type {WheelAlignmentMeasurements} from "../domain/coordinates";
+import type {WheelAlignmentAngles, WheelAlignmentMeasurements} from "../domain/coordinates";
 import type {Vec3} from "../domain/types";
 import type {Mat3} from "../domain/rearHub";
 
@@ -590,7 +590,10 @@ export class SceneGeometryBuilder {
 
     constructor(
         private readonly onGeometryError: (message: string, type?: "error" | "success") => void,
-        private readonly onAlignmentUpdate: (measurements: WheelAlignmentMeasurements | null) => void,
+        private readonly onAlignmentUpdate: (
+            measurements: WheelAlignmentMeasurements | null,
+            rearMeasurements: WheelAlignmentAngles | null,
+        ) => void,
     ) {
         this.geometryStatus.className = "geometry-status";
         this.geometryStatus.setAttribute("role", "status");
@@ -652,7 +655,7 @@ export class SceneGeometryBuilder {
             staticRearSolution, staticTrailingArms,
             hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, groundAxisPoints,
             rearWheelFaces, rearTireCenters,
-            alignment, angleMarkers, strutOutOfRange,
+            alignment, rearAlignment, angleMarkers, strutOutOfRange,
             rackHousingWidthMm, geometryMessage, geometryStatusKey,
         } = snapshot;
         const positions = [...points.front, ...points.rear];
@@ -790,7 +793,7 @@ export class SceneGeometryBuilder {
             tireCenterLine.computeLineDistances();
             tireCenterLine.visible = this.scrubRadiusGeometryVisible;
         });
-        this.onAlignmentUpdate(alignment);
+        this.onAlignmentUpdate(alignment, rearAlignment);
         this.hubConstructionLines.geometry.setFromPoints(trueHubFaces.flatMap((hubFace, index) => [
             new THREE.Vector3(...points.ballJoint[index]),
             new THREE.Vector3(...hubFace.heightPoint),

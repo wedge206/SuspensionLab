@@ -30,6 +30,7 @@ export interface SceneInteractionContext {
     readonly steeringRackPivots: THREE.Mesh[];
     readonly rearMainArmOuterMounts: THREE.Mesh[];
     readonly onProjectChange: () => void;
+    readonly onSuspensionDrag: (axle: "front" | "rear") => void;
     readonly update: (project: SuspensionProject) => void;
     readonly getProject: () => SuspensionProject | undefined;
 }
@@ -88,6 +89,8 @@ export class SceneInteractionController {
     };
     private readonly raycaster = new THREE.Raycaster();
     private readonly pointer = new THREE.Vector2();
+    private readonly dragStartPointer = new THREE.Vector2();
+    private dragNotified = false;
     private disposed = false;
     private readonly onPointerDown = (event: PointerEvent): void => this.handlePointerDown(event);
     private readonly onPointerMove = (event: PointerEvent): void => this.handlePointerMove(event);
@@ -165,6 +168,8 @@ export class SceneInteractionController {
     private handlePointerDown(event: PointerEvent): void {
         const index = this.intersectBallJoint(event);
         if (!this.project) return;
+        this.dragStartPointer.set(event.clientX, event.clientY);
+        this.dragNotified = false;
         if (index === null) {
             const rearIndex = this.intersectRearOuterMount(event);
             if (rearIndex !== null) {
@@ -246,6 +251,16 @@ export class SceneInteractionController {
     }
 
     private handlePointerMove(event: PointerEvent): void {
+        if (!this.dragNotified &&
+            (event.clientX !== this.dragStartPointer.x || event.clientY !== this.dragStartPointer.y)) {
+            const axle = this.state.draggingRearOuterMountIndex !== null ? "rear"
+                : this.state.draggingBallJointIndex !== null || this.state.draggingSteeringRackPivotIndex !== null
+                    ? "front" : null;
+            if (axle) {
+                this.dragNotified = true;
+                this.context.onSuspensionDrag(axle);
+            }
+        }
         if (this.state.draggingRearOuterMountIndex !== null && this.project) {
             event.preventDefault();
             event.stopImmediatePropagation();

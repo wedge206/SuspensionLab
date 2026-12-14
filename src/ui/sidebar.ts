@@ -13,7 +13,7 @@ function renderFieldGroup(group: FieldGroup): string {
 }
 
 export function renderFrontSidebar(): string {
-    return `          <div class="tab-pane active" id="tab-front">
+    return `          <div class="tab-pane active" id="tab-front" data-tab-pane="front">
       <details class="build-sequence" open>
         <summary class="geometry-heading"><h2>Front chassis</h2></summary>
         ${renderFieldGroup("front-0")}
@@ -41,7 +41,7 @@ export function renderFrontSidebar(): string {
 
 
 export function renderRearSidebar(): string {
-    return `          <div class="tab-pane" id="tab-rear">
+    return `          <div class="tab-pane" id="tab-rear" data-tab-pane="rear">
             <details class="build-sequence" open>
               <summary class="geometry-heading"><h2>Rear Subframe</h2></summary>
               ${renderFieldGroup("rear-0")}
@@ -59,7 +59,7 @@ export function renderRearSidebar(): string {
 }
 
 export function renderBothSidebar(): string {
-    return `          <div class="tab-pane" id="tab-both">
+    return `          <div class="tab-pane" id="tab-both" data-tab-pane="both">
       <details class="build-sequence" open>
         <summary class="geometry-heading"><h2>Wheel &amp; Tire</h2></summary>
         ${renderFieldGroup("front-4")}
@@ -69,7 +69,7 @@ export function renderBothSidebar(): string {
 }
 
 export function renderSettingsSidebar(): string {
-    return `          <div class="tab-pane" id="tab-settings">
+    return `          <div class="tab-pane" id="tab-settings" data-tab-pane="settings">
       <label class="suspension-setting" for="front-suspension-type">
         <strong>Front Suspension</strong>
         <select id="front-suspension-type">
@@ -93,7 +93,7 @@ export function renderSettingsSidebar(): string {
 
 
 export function renderSidebar(): string {
-    return `    <aside class="sidebar">
+    return `    <aside class="sidebar" data-tab-group="parameters">
         <div class="sidebar-pinned">
           <div class="section-heading">
             <h1>Suspension Parameters</h1>

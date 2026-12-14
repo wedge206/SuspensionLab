@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {createProjectFromTemplate} from "../templates/templates";
-import {CORRUPT_BACKUP_KEY, loadProjects, readProjectFile, saveProjects} from "./projects";
+import {loadProjects, readProjectFile, RESET_BACKUP_PREFIX, saveProjects} from "./projects";
 
 const PROJECTS_KEY = "suspension-lab.projects.v1";
 const TEMPLATE_KEYS_KEY = "suspension-lab.project-templates.v1";
@@ -48,26 +48,30 @@ describe("project template assignments", () => {
         });
     });
 
-    it("loads saved projects without a rear main arm inner mount height", () => {
+    it("resets outdated saved projects once and backs up the original library", () => {
         vi.stubGlobal("localStorage", {
             getItem: (key: string) => storage.get(key) ?? null,
             setItem: (key: string, value: string) => storage.set(key, value),
         });
         const project = createProjectFromTemplate("default", "Project", "project-id");
-        storage.set(PROJECTS_KEY, JSON.stringify([{
+        const raw = JSON.stringify([{
             ...project,
             rearSuspension: {mainArmInnerMountWidthMm: 750},
-        }]));
+        }]);
+        storage.set(PROJECTS_KEY, raw);
 
-        expect(loadProjects().projects[0].rearSuspension.mainArmInnerMountHeightMm).toBe(250);
-        expect(loadProjects().projects[0].rearSuspension.frontToRearLengthMm).toBe(1900);
-        expect(loadProjects().projects[0].rearSuspension).toMatchObject({
-            mainArmInnerMountWidthMm: 750,
-            toeArmInnerMountWidthMm: 570, toeArmInnerMountHeightMm: 250, toeArmMainArmWidthMm: 220,
-        });
+        const loaded = loadProjects();
+        expect(loaded.projects).toEqual([project]);
+        expect(loaded.warning).toContain("out of date");
+        const backups = [...storage.keys()].filter((key) => key.startsWith(RESET_BACKUP_PREFIX));
+        expect(backups).toHaveLength(1);
+        expect(storage.get(backups[0])).toBe(raw);
+        expect(JSON.parse(storage.get(PROJECTS_KEY)!)).toEqual([project]);
+        expect(loadProjects().warning).toBe("");
+        expect([...storage.keys()].filter((key) => key.startsWith(RESET_BACKUP_PREFIX))).toEqual(backups);
     });
 
-    it("keeps invalid saved projects in storage instead of discarding the library", () => {
+    it("resets invalid projects while preserving valid projects and backing up the library", () => {
         vi.stubGlobal("localStorage", {
             getItem: (key: string) => storage.get(key) ?? null,
             setItem: (key: string, value: string) => storage.set(key, value),
@@ -78,16 +82,17 @@ describe("project template assignments", () => {
         storage.set(TEMPLATE_KEYS_KEY, JSON.stringify({"good-id": "default", "bad-id": "default"}));
 
         const loaded = loadProjects();
-        expect(loaded.projects.map((project) => project.id)).toEqual(["good-id"]);
-        expect(loaded.unreadable).toEqual([bad]);
+        expect(loaded.projects).toEqual([good, createProjectFromTemplate("default", "Broken", "bad-id")]);
+        expect(loaded.unreadable).toEqual([]);
         expect(loaded.warning).toContain('"Broken"');
-
-        saveProjects(loaded.projects, loaded.templateKeys, loaded.unreadable);
-        expect(JSON.parse(storage.get(PROJECTS_KEY)!)).toEqual([good, bad]);
+        expect(JSON.parse(storage.get(PROJECTS_KEY)!)).toEqual(loaded.projects);
+        const backup = [...storage.keys()].find((key) => key.startsWith(RESET_BACKUP_PREFIX))!;
+        expect(JSON.parse(storage.get(backup)!)).toEqual([good, bad]);
         expect(JSON.parse(storage.get(TEMPLATE_KEYS_KEY)!)).toEqual({"good-id": "default", "bad-id": "default"});
+        expect(loadProjects().warning).toBe("");
     });
 
-    it("preserves saved projects with a negative strut angle as unreadable", () => {
+    it("resets saved projects with a negative strut angle", () => {
         vi.stubGlobal("localStorage", {
             getItem: (key: string) => storage.get(key) ?? null,
             setItem: (key: string, value: string) => storage.set(key, value),
@@ -96,22 +101,73 @@ describe("project template assignments", () => {
         bad.wheelKnuckle.strutMountAngleDeg = -20;
         storage.set(PROJECTS_KEY, JSON.stringify([bad]));
         const loaded = loadProjects();
-        expect(loaded.projects).toEqual([]);
-        expect(loaded.unreadable).toEqual([bad]);
+        expect(loaded.projects).toEqual([createProjectFromTemplate("default", "Negative angle", "negative-angle")]);
         expect(loaded.warning).toContain("Strut Mount Angle");
-        saveProjects(loaded.projects, loaded.templateKeys, loaded.unreadable);
-        expect(JSON.parse(storage.get(PROJECTS_KEY)!)).toEqual([bad]);
+        expect(JSON.parse(storage.get(PROJECTS_KEY)!)).toEqual(loaded.projects);
     });
 
-    it("backs up unparseable storage before reporting it", () => {
+    it.each(["{not json", "null", "{}", ""])("backs up and resets malformed storage: %s", (raw) => {
         vi.stubGlobal("localStorage", {
             getItem: (key: string) => storage.get(key) ?? null,
             setItem: (key: string, value: string) => storage.set(key, value),
         });
-        storage.set(PROJECTS_KEY, "{not json");
+        storage.set(PROJECTS_KEY, raw);
 
-        expect(() => loadProjects()).toThrow(CORRUPT_BACKUP_KEY);
-        expect(storage.get(CORRUPT_BACKUP_KEY)).toBe("{not json");
+        const loaded = loadProjects();
+        expect(loaded.projects).toHaveLength(1);
+        expect(loaded.projects[0]).toEqual(createProjectFromTemplate(
+            "default", "New suspension project", loaded.projects[0].id,
+        ));
+        const backup = [...storage.keys()].find((key) => key.startsWith(RESET_BACKUP_PREFIX))!;
+        expect(storage.get(backup)).toBe(raw);
+        expect(loaded.warning).toContain(backup);
+        expect(loadProjects().warning).toBe("");
+    });
+
+    it.each(["root", "section"])("resets a project with an obsolete %s field", (location) => {
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => storage.set(key, value),
+        });
+        const project = createProjectFromTemplate("default", "Old", "old-id");
+        project.rearHub.rearHubSpacingMm = 123;
+        const old = location === "root" ? {...project, obsolete: 1} : {
+            ...project, rearHub: {...project.rearHub, trailingArmTwistLimitDeg: 100},
+        };
+        storage.set(PROJECTS_KEY, JSON.stringify([old]));
+        const loaded = loadProjects();
+        expect(loaded.projects).toEqual([createProjectFromTemplate("default", "Old", "old-id")]);
+        expect(loaded.warning).toContain("out of date");
+    });
+
+    it("does not overwrite the library if the backup cannot be saved", () => {
+        const raw = JSON.stringify([null]);
+        storage.set(PROJECTS_KEY, raw);
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => {
+                if (key.startsWith(RESET_BACKUP_PREFIX)) throw new Error("storage full");
+                storage.set(key, value);
+            },
+        });
+        expect(() => loadProjects()).toThrow("storage full");
+        expect(storage.get(PROJECTS_KEY)).toBe(raw);
+    });
+
+    it("creates an identity for malformed saved entries and preserves earlier backups", () => {
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => storage.set(key, value),
+        });
+        storage.set(PROJECTS_KEY, JSON.stringify([null]));
+        const first = loadProjects();
+        expect(first.projects[0].name).toBe("New suspension project");
+        expect(first.projects[0].id).toBeTruthy();
+        storage.set(PROJECTS_KEY, JSON.stringify([false]));
+        loadProjects();
+        const backups = [...storage.keys()].filter((key) => key.startsWith(RESET_BACKUP_PREFIX));
+        expect(backups).toHaveLength(2);
+        expect(backups.map((key) => storage.get(key))).toEqual([JSON.stringify([null]), JSON.stringify([false])]);
     });
 
     it("ignores invalid template assignments instead of failing the load", () => {

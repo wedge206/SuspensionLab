@@ -1,59 +1,92 @@
 import type {SuspensionProject} from "../domain/types";
 import {validateProject} from "../domain/project";
-import {DEFAULT_TEMPLATE_KEY} from "../templates/templates";
+import {projectFields} from "../domain/fields";
+import {createProjectFromTemplate, DEFAULT_TEMPLATE_KEY} from "../templates/templates";
 
 const STORAGE_KEY = "suspension-lab.projects.v1";
 const TEMPLATE_STORAGE_KEY = "suspension-lab.project-templates.v1";
-export const CORRUPT_BACKUP_KEY = `${STORAGE_KEY}.corrupt-backup`;
+export const RESET_BACKUP_PREFIX = `${STORAGE_KEY}.reset-backup.`;
 
 export interface ProjectLibrary {
     projects: SuspensionProject[];
     templateKeys: Record<string, string>;
-    /** Saved entries that failed validation. They are written back unchanged on save so they are never lost. */
+    /** Entries retained for compatibility with callers saving a loaded library. */
     unreadable: unknown[];
-    /** Human-readable description of anything that could not be loaded, or "" if everything loaded. */
+    /** Human-readable description of any reset, or "" if everything loaded. */
     warning: string;
 }
 
 export function loadProjects(): ProjectLibrary {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {projects: [], templateKeys: {}, unreadable: [], warning: ""};
+    if (raw === null) return {projects: [], templateKeys: {}, unreadable: [], warning: ""};
     let value: unknown;
     try {
         value = JSON.parse(raw);
     } catch {
         value = undefined;
     }
-    if (!Array.isArray(value)) {
-        // Preserve the unreadable data before the app replaces it with a fresh library.
-        localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
-        throw new Error(
-            `Saved project storage is invalid. Its contents were backed up to the "${CORRUPT_BACKUP_KEY}" storage key.`,
-        );
-    }
+    const invalidLibrary = !Array.isArray(value);
+    const entries: unknown[] = Array.isArray(value) ? value : [];
     const projects: SuspensionProject[] = [];
-    const unreadable: unknown[] = [];
     const failures: string[] = [];
-    for (const entry of value) {
-        try {
-            projects.push(validateProject(entry));
-        } catch (error) {
-            unreadable.push(entry);
-            const name = entry && typeof entry === "object" && typeof (entry as { name?: unknown }).name === "string"
-                ? `"${(entry as { name: string }).name}"`
-                : "An unnamed project";
-            failures.push(`${name}: ${error instanceof Error ? error.message : "invalid project"}`);
-        }
-    }
     const templateKeys = loadTemplateKeys();
+    for (const entry of entries) {
+        let project: SuspensionProject | undefined;
+        let reason = "";
+        try {
+            project = validateProject(entry);
+        } catch (error) {
+            reason = error instanceof Error && error.message ? error.message : "invalid project";
+        }
+        if (project && !hasCurrentFields(entry)) {
+            reason = "project fields are out of date";
+        }
+        if (reason) {
+            const source = entry && typeof entry === "object" && !Array.isArray(entry)
+                ? entry as Record<string, unknown> : {};
+            const name = typeof source.name === "string" && source.name.trim()
+                ? source.name : "New suspension project";
+            const id = typeof source.id === "string" && source.id.trim() ? source.id : crypto.randomUUID();
+            project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, name, id);
+            templateKeys[id] = DEFAULT_TEMPLATE_KEY;
+            failures.push(`"${name}": ${reason}`);
+        }
+        if (project) projects.push(project);
+    }
+    if (invalidLibrary) {
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "New suspension project");
+        projects.push(project);
+        templateKeys[project.id] = DEFAULT_TEMPLATE_KEY;
+        failures.push("Saved project storage was invalid");
+    }
     for (const project of projects) {
         templateKeys[project.id] ??= DEFAULT_TEMPLATE_KEY;
     }
-    const warning = failures.length
-        ? `${failures.length} saved project${failures.length === 1 ? "" : "s"} could not be loaded and ${
-            failures.length === 1 ? "was" : "were"} kept in storage unchanged. ${failures.join(" ")}`
-        : "";
-    return {projects, templateKeys, unreadable, warning};
+    let warning = "";
+    if (failures.length) {
+        const backupKey = `${RESET_BACKUP_PREFIX}${crypto.randomUUID()}`;
+        localStorage.setItem(backupKey, raw);
+        saveProjects(projects, templateKeys);
+        warning = `Outdated or invalid saved projects were reset to defaults. Original data was backed up to "${backupKey}". ${failures.join(" ")}`;
+    }
+    return {projects, templateKeys, unreadable: [], warning};
+}
+
+function hasCurrentFields(value: unknown): boolean {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const source = value as Record<string, unknown>;
+    const sections = Object.entries(projectFields);
+    const rootKeys = new Set(["id", "name", ...sections.map(([section]) => section)]);
+    if (Object.keys(source).length !== rootKeys.size || Object.keys(source).some((key) => !rootKeys.has(key))) {
+        return false;
+    }
+    return sections.every(([section, fields]) => {
+        const value = source[section];
+        if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+        const keys = Object.keys(value);
+        return keys.length === Object.keys(fields).length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(fields, key));
+    });
 }
 
 function loadTemplateKeys(): Record<string, string> {

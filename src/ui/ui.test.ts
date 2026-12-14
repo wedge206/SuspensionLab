@@ -192,6 +192,7 @@ describe("UI bindings", () => {
             projectTemplateKeys: {first: DEFAULT_TEMPLATE_KEY},
             unreadableProjects: [] as unknown[],
             initialNotice: "",
+            storageLoadFailed: false,
         };
     }
 
@@ -549,6 +550,13 @@ describe("UI bindings", () => {
         expect(state.initialNotice).toBe("storage corrupt");
         expect(state.projects).toEqual([state.current]);
         expect(state.projectTemplateKeys[state.current.id]).toBe(DEFAULT_TEMPLATE_KEY);
+        const save = vi.spyOn(persistence, "saveProjects").mockImplementation(() => {});
+        bindProjectManager(state, getUiElements(), renderers);
+        getNode("#reset-steering").click();
+        expect(save).not.toHaveBeenCalled();
+        expect(renderers.showNotice).toHaveBeenCalledWith(
+            expect.stringContaining("saved library could not be loaded"), "error",
+        );
     });
 
     it("keeps a new notice visible for its full duration after an earlier notice", () => {

@@ -17,6 +17,7 @@ export function loadProjectState() {
     let unreadableProjects: unknown[] = [];
     let current: SuspensionProject;
     let initialNotice = "";
+    let storageLoadFailed = false;
 
     try {
         const loaded = loadProjects();
@@ -39,6 +40,7 @@ export function loadProjectState() {
             current = projects[0];
         }
     } catch (error) {
+        storageLoadFailed = true;
         current = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "New suspension project");
         projects = [current];
         projectTemplateKeys = {[current.id]: DEFAULT_TEMPLATE_KEY};
@@ -46,7 +48,7 @@ export function loadProjectState() {
         initialNotice = error instanceof Error ? error.message : "Could not load saved projects.";
     }
 
-    return {projects, projectTemplateKeys, unreadableProjects, current, initialNotice};
+    return {projects, projectTemplateKeys, unreadableProjects, current, initialNotice, storageLoadFailed};
 }
 
 export type ProjectState = ReturnType<typeof loadProjectState>;
@@ -55,9 +57,16 @@ export function bindProjectManager(state: ProjectState, elements: UiElements, re
     const {showNotice, renderProjectSelect, renderGeometry} = renderers;
     const {projectSelect, templateDialog, templateSelect, projectNameInput, createProjectButton} = elements;
 
+    function saveLibrary(): void {
+        if (state.storageLoadFailed) {
+            throw new Error("Projects cannot be saved because the saved library could not be loaded. Reload the app after resolving the storage error.");
+        }
+        saveProjects(state.projects, state.projectTemplateKeys, state.unreadableProjects);
+    }
+
     function persist(): void {
         state.projects = state.projects.map((project) => project.id === state.current.id ? state.current : project);
-        saveProjects(state.projects, state.projectTemplateKeys, state.unreadableProjects);
+        saveLibrary();
     }
 
     function persistOrNotify(): boolean {
@@ -206,7 +215,7 @@ export function bindProjectManager(state: ProjectState, elements: UiElements, re
         renderProjectSelect();
         renderGeometry();
         try {
-            saveProjects(state.projects, state.projectTemplateKeys, state.unreadableProjects);
+            saveLibrary();
         } catch (error) {
             showNotice(error instanceof Error ? error.message : "Could not save the project library.", "error");
         }

@@ -1,8 +1,18 @@
 import {afterEach, expect, it, vi} from "vitest";
 
+const controls = vi.hoisted(() => ({
+    scrub: Object.assign(new EventTarget(), {checked: true}),
+    ticks: Object.assign(new EventTarget(), {checked: true}),
+    setScrub: vi.fn(),
+    setTicks: vi.fn(),
+}));
+
 vi.mock("./ui/page", () => ({renderPage: () => "<header>toolbar</header>"}));
 vi.mock("./ui/elements", () => ({
-    getUiElements: () => ({scrubGeometryToggle: new EventTarget()}),
+    getUiElements: () => ({
+        scrubGeometryToggle: controls.scrub,
+        tickMarksToggle: controls.ticks,
+    }),
 }));
 vi.mock("./ui/inputs", () => ({bindInputs: vi.fn()}));
 vi.mock("./ui/projectManager", () => ({
@@ -19,7 +29,8 @@ vi.mock("./ui/renderers", () => ({
 }));
 vi.mock("./viewer/scene", () => ({
     ChassisScene: class {
-        setScrubRadiusGeometryVisible() {}
+        setScrubRadiusGeometryVisible = controls.setScrub;
+        setRearTickMarksVisible = controls.setTicks;
         update() {}
         dispose() {}
     },
@@ -53,6 +64,14 @@ it("renders the page before binding the theme selector", async () => {
     vi.stubGlobal("localStorage", {getItem: () => null, setItem: vi.fn()});
 
     await import("./main");
+    await vi.waitFor(() => expect(controls.setTicks).toHaveBeenCalledWith(true));
+    controls.ticks.checked = false;
+    controls.ticks.dispatchEvent(new Event("change"));
+    expect(controls.setTicks).toHaveBeenLastCalledWith(false);
+    expect(controls.setScrub).toHaveBeenCalledTimes(1);
+    controls.ticks.checked = true;
+    controls.ticks.dispatchEvent(new Event("change"));
+    expect(controls.setTicks).toHaveBeenLastCalledWith(true);
     expect(app.innerHTML).toBe("<header>toolbar</header>");
     expect(append).toHaveBeenCalledWith(lightTheme);
     expect(select.value).toBe("dark");

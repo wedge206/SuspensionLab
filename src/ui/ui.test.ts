@@ -47,9 +47,10 @@ describe("UI composition", () => {
         expect(page).toContain(renderToolbar());
         expect(page).toContain(renderSidebar());
         expect(page).toContain(renderAlignmentPanel());
-        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "viewport", "show-scrub-geometry", "toe-total", "notice"]) {
+        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
             expect(page.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
         }
+        expect(page).toMatch(/id="show-scrub-geometry"[\s\S]*id="show-tick-marks" type="checkbox" checked/);
     });
 
     it("places the theme selector immediately before Reset", () => {

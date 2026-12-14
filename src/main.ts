@@ -23,7 +23,12 @@ bindHelp(helpButton, helpDialog);
 document.head.append(lightTheme);
 const elements = getUiElements();
 let viewer: ChassisScene | undefined;
-let scrubGeometryVisible = elements.scrubGeometryToggle.checked;
+elements.scrubGeometryToggle.addEventListener("change", () => {
+    viewer?.setScrubRadiusGeometryVisible(elements.scrubGeometryToggle.checked);
+});
+elements.tickMarksToggle.addEventListener("change", () => {
+    viewer?.setRearTickMarksVisible(elements.tickMarksToggle.checked);
+});
 const renderers = createUiRenderers(state, elements, (project) => viewer?.update(project));
 const themeLoadError = bindTheme(themeSelect, lightTheme, (message) => renderers.showNotice(message, "error"));
 const manager = bindProjectManager(state, elements, renderers);
@@ -41,11 +46,8 @@ void import("./viewer/scene").then(({ChassisScene: Scene}) => {
         renderers.renderAlignmentMeasurements,
         state.current,
     );
-    viewer.setScrubRadiusGeometryVisible(scrubGeometryVisible);
-    elements.scrubGeometryToggle.addEventListener("change", () => {
-        scrubGeometryVisible = elements.scrubGeometryToggle.checked;
-        viewer?.setScrubRadiusGeometryVisible(scrubGeometryVisible);
-    });
+    viewer.setScrubRadiusGeometryVisible(elements.scrubGeometryToggle.checked);
+    viewer.setRearTickMarksVisible(elements.tickMarksToggle.checked);
     viewer.update(state.current);
 }).catch(() => {
     document.querySelector("#viewport")!.innerHTML =

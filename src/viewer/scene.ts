@@ -87,6 +87,10 @@ export class ChassisScene {
         this.geometryBuilder.setScrubRadiusGeometryVisible(visible);
     }
 
+    setRearTickMarksVisible(visible: boolean): void {
+        this.geometryBuilder.setRearTickMarksVisible(visible);
+    }
+
     dispose(): void {
         this.interaction.dispose();
         this.rendering.dispose();

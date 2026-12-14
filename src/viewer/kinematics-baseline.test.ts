@@ -25,6 +25,86 @@ describe("viewer kinematics behavior", () => {
         return {builder: new SceneGeometryBuilder(notices, alignment), notices, alignment};
     }
 
+    it("renders eight static and moving arm ticks and preserves their visibility setting", () => {
+        const {builder} = makeBuilder();
+        const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");
+        builder.initialize(calculateGroundStations(project));
+        const scene = new THREE.Scene();
+        builder.addToScene(scene);
+        expect(scene.children).toContain(builder.rearTickMarks);
+        const geometryDispose = vi.spyOn(builder.rearTickMarks.geometry, "dispose");
+        const materialDispose = vi.spyOn(builder.rearTickMarks.material, "dispose");
+
+        for (const [left, right, longitudinal] of [[0, 0, 0], [20, -20, 15], [-20, 20, -15], [0, 0, 0]]) {
+            project.rearSuspension.leftVerticalOffsetMm = left;
+            project.rearSuspension.rightVerticalOffsetMm = right;
+            project.rearSuspension.leftLongitudinalOffsetMm = longitudinal;
+            const snapshot = solveSuspension(project);
+            builder.update(snapshot);
+            expect(builder.rearTickMarks.visible).toBe(true);
+            const ticks = builder.rearTickMarks.geometry.getAttribute("position");
+            expect(ticks.count).toBe(16);
+            for (const side of [0, 1] as const) {
+                const current = [
+                    [snapshot.rearMounts[side], snapshot.rearSolution!.mainOuterMounts[side]],
+                    [snapshot.toeArmMounts[side], snapshot.rearSolution!.toeOuterMounts[side]],
+                    [snapshot.camberArmMounts[side], snapshot.camberArmOuterMounts![side]],
+                    snapshot.trailingArms![side].slice(1),
+                ];
+                const reference = [
+                    [snapshot.rearMounts[side], snapshot.staticRearSolution!.mainOuterMounts[side]],
+                    [snapshot.toeArmMounts[side], snapshot.staticRearSolution!.toeOuterMounts[side]],
+                    [snapshot.camberArmMounts[side], snapshot.staticRearSolution!.camberOuterMounts[side]],
+                    snapshot.staticTrailingArms![side].slice(1),
+                ];
+                for (let arm = 0; arm < 4; arm++) {
+                    const start = new THREE.Vector3(...current[arm][0]);
+                    const end = new THREE.Vector3(...current[arm][1]);
+                    const midpoint = start.clone().add(end).multiplyScalar(0.5);
+                    const index = side * 8 + arm * 2;
+                    const tickStart = new THREE.Vector3().fromBufferAttribute(ticks, index);
+                    const tickEnd = new THREE.Vector3().fromBufferAttribute(ticks, index + 1);
+                    expect(tickStart.distanceTo(midpoint)).toBeLessThan(0.001);
+                    const staticDirection = new THREE.Vector3(...reference[arm][1]).sub(new THREE.Vector3(...reference[arm][0])).normalize();
+                    const direction = end.sub(start).normalize();
+                    const expected = new THREE.Vector3(0, 0, 70);
+                    if (arm === 3) {
+                        const staticHub = snapshot.staticRearSolution!;
+                        const hub = snapshot.rearSolution!;
+                        const axis = (main: number[], toe: number[]) =>
+                            new THREE.Vector3(toe[0] - main[0], toe[1] - main[1], toe[2] - main[2]).normalize();
+                        const vertical = new THREE.Vector3(0, 0, 1);
+                        expected.applyAxisAngle(axis(staticHub.mainOuterMounts[side], staticHub.toeOuterMounts[side]), -staticHub.orientations[side].tiltRad)
+                            .applyAxisAngle(vertical, -staticHub.orientations[side].yawRad)
+                            .applyAxisAngle(vertical, hub.orientations[side].yawRad)
+                            .applyAxisAngle(axis(hub.mainOuterMounts[side], hub.toeOuterMounts[side]), hub.orientations[side].tiltRad);
+                    } else {
+                        expected.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(staticDirection, direction));
+                    }
+                    expect(tickEnd.sub(tickStart).distanceTo(expected)).toBeLessThan(0.001);
+                    if (left === 0 && right === 0 && longitudinal === 0) {
+                        expect(expected.distanceTo(new THREE.Vector3(0, 0, 70))).toBeLessThan(1e-8);
+                    }
+                }
+            }
+        }
+        builder.setRearTickMarksVisible(false);
+        builder.update(solveSuspension(project));
+        expect(builder.rearTickMarks.visible).toBe(false);
+        builder.setRearTickMarksVisible(true);
+        expect(builder.rearTickMarks.visible).toBe(true);
+        project.rearSuspension.mainArmLengthMm = 1;
+        builder.update(solveSuspension(project));
+        builder.setRearTickMarksVisible(true);
+        expect(builder.rearTickMarks.visible).toBe(false);
+        project.rearSuspension.mainArmLengthMm = 370;
+        builder.update(solveSuspension(project));
+        expect(builder.rearTickMarks.visible).toBe(true);
+        builder.dispose();
+        expect(geometryDispose).toHaveBeenCalledOnce();
+        expect(materialDispose).toHaveBeenCalledOnce();
+    });
+
     it("renders default and changed projects and reports invalid solutions independently", () => {
         const {builder, notices, alignment} = makeBuilder();
         const project = createProjectFromTemplate(DEFAULT_TEMPLATE_KEY, "Test", "test");

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import {FRONT_PICKUP_STATION_MM} from "../domain/coordinates";
 import type {GroundStations, SuspensionSnapshot} from "../domain/kinematics";
-import type {WheelAlignmentMeasurements} from "../domain/coordinates";
+import type {RearArmSolution, RearHubOrientation, WheelAlignmentMeasurements} from "../domain/coordinates";
+import type {Vec3} from "../domain/types";
 
 const FRAME_HALF_LENGTH = 850;
 const FRAME_HALF_WIDTH = 430;
@@ -11,6 +12,23 @@ const GROUND_COMPASS_TEXTURE_WIDTH_PX = 512;
 const GROUND_COMPASS_PLANE_WIDTH_MM = 560;
 const GROUND_COMPASS_TIP_X_PX = 500;
 const GROUND_COMPASS_LENGTH_SCALE = 0.75;
+const REAR_TICK_LENGTH_MM = 70;
+
+export function rearArmTickPoints(start: Vec3, end: Vec3, staticStart: Vec3, staticEnd: Vec3): [THREE.Vector3, THREE.Vector3] {
+    const from = new THREE.Vector3(...staticEnd).sub(new THREE.Vector3(...staticStart)).normalize();
+    const to = new THREE.Vector3(...end).sub(new THREE.Vector3(...start)).normalize();
+    const midpoint = new THREE.Vector3(...start).add(new THREE.Vector3(...end)).multiplyScalar(0.5);
+    const direction = new THREE.Vector3(0, 0, REAR_TICK_LENGTH_MM)
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to));
+    return [midpoint, midpoint.clone().add(direction)];
+}
+
+function rearHubRotation(solution: RearArmSolution, orientation: RearHubOrientation, side: 0 | 1): THREE.Quaternion {
+    const axis = new THREE.Vector3(...solution.toeOuterMounts[side])
+        .sub(new THREE.Vector3(...solution.mainOuterMounts[side])).normalize();
+    return new THREE.Quaternion().setFromAxisAngle(axis, orientation.tiltRad)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), orientation.yawRad));
+}
 
 export interface GroundSceneGeometry {
     readonly grid: THREE.Group;
@@ -214,6 +232,8 @@ export class SceneGeometryBuilder {
     lastGeometryMessage = "";
     scrubRadiusGeometryVisible = true;
     scrubRadiusGeometryAvailable: [boolean, boolean] = [false, false];
+    rearTickMarksVisible = true;
+    rearTickMarksAvailable = false;
     groundGeometry!: GroundSceneGeometry;
 
     get frame() {
@@ -343,6 +363,10 @@ export class SceneGeometryBuilder {
     readonly rearTrailingArms = new THREE.LineSegments(
         new THREE.BufferGeometry(),
         new THREE.LineBasicMaterial({color: 0x7be0e6}),
+    );
+    readonly rearTickMarks = new THREE.LineSegments(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({color: 0xffffff}),
     );
     readonly ballJoints = [
         new THREE.Mesh(new THREE.SphereGeometry(28, 24, 16), new THREE.MeshStandardMaterial({
@@ -526,7 +550,7 @@ export class SceneGeometryBuilder {
             ...this.rearCamberArmInnerMounts, ...this.rearCamberArmOuterMounts,
             ...this.rearMainArmOuterMounts, ...this.rearToeArmInnerMounts,
             ...this.rearToeArmOuterMounts, ...this.rearTrailingArmMounts, this.rearMainArms,
-            this.rearOuterMountConnections, this.rearHubFaces, this.rearToeArms, this.rearCamberArms, this.rearTrailingArms,
+            this.rearOuterMountConnections, this.rearHubFaces, this.rearToeArms, this.rearCamberArms, this.rearTrailingArms, this.rearTickMarks,
             ...this.ballJoints, ...this.steeringRackPivots,
             ...this.topMountPoints, ...this.steeringPivots, ...this.hubFaces, this.hubFaceExtensions,
             this.hubConstructionLines, ...this.hubFaceCircles, ...this.tireTreads, ...this.tireGroundOutlines,
@@ -545,6 +569,7 @@ export class SceneGeometryBuilder {
         const {
             ground, points, rearMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, toeArmMounts,
             rearSolution, rackPivots, topMounts, knucklePoints, knuckleValid,
+            staticRearSolution, staticTrailingArms,
             hubFaces, trueHubFaces, tireCenters, tireDiameterMm, tireWidthMm, groundAxisPoints,
             alignment, angleMarkers, strutOutOfRange,
             rackHousingWidthMm, geometryMessage, geometryStatusKey,
@@ -586,11 +611,29 @@ export class SceneGeometryBuilder {
                 new THREE.Vector3(...toe), new THREE.Vector3(...start),
                 new THREE.Vector3(...start), new THREE.Vector3(...end),
             ]));
+            this.rearTickMarksAvailable = !!(staticRearSolution && staticTrailingArms);
+            if (staticRearSolution && staticTrailingArms) {
+                this.rearTickMarks.geometry.setFromPoints(([0, 1] as const).flatMap((side) => {
+                    const trailingMidpoint = new THREE.Vector3(...trailingArms[side][1])
+                        .add(new THREE.Vector3(...trailingArms[side][2])).multiplyScalar(0.5);
+                    const trailingDirection = new THREE.Vector3(0, 0, REAR_TICK_LENGTH_MM)
+                        .applyQuaternion(rearHubRotation(staticRearSolution, staticRearSolution.orientations[side], side).invert())
+                        .applyQuaternion(rearHubRotation(rearSolution, rearSolution.orientations[side], side));
+                    return [
+                        ...rearArmTickPoints(rearMounts[side], rearOuterMounts[side], rearMounts[side], staticRearSolution.mainOuterMounts[side]),
+                        ...rearArmTickPoints(toeArmMounts[side], toeArmOuterMounts[side], toeArmMounts[side], staticRearSolution.toeOuterMounts[side]),
+                        ...rearArmTickPoints(camberArmMounts[side], camberArmOuterMounts[side], camberArmMounts[side], staticRearSolution.camberOuterMounts[side]),
+                        trailingMidpoint, trailingMidpoint.clone().add(trailingDirection),
+                    ];
+                }));
+                this.rearTickMarks.geometry.computeBoundingSphere();
+            }
             for (const line of [this.rearMainArms, this.rearOuterMountConnections, this.rearToeArms, this.rearCamberArms, this.rearTrailingArms]) {
                 line.geometry.computeBoundingSphere();
             }
             this.setRearArmVisibility(true);
         } else {
+            this.rearTickMarksAvailable = false;
             this.setRearArmVisibility(false);
         }
         points.ballJoint.forEach((point, index) => this.ballJoints[index].position.set(...point));
@@ -781,6 +824,11 @@ export class SceneGeometryBuilder {
         });
     }
 
+    setRearTickMarksVisible(visible: boolean): void {
+        this.rearTickMarksVisible = visible;
+        this.rearTickMarks.visible = visible && this.rearTickMarksAvailable;
+    }
+
     setKnuckleVisibility(visible: boolean): void {
         this.steeringPivots.forEach((point) => {
             point.visible = visible;
@@ -808,10 +856,13 @@ export class SceneGeometryBuilder {
             this.rearMainArms, this.rearOuterMountConnections, this.rearHubFaces, this.rearToeArms, this.rearCamberArms,
             this.rearTrailingArms,
         ]) object.visible = visible;
+        this.rearTickMarks.visible = visible && this.rearTickMarksVisible && this.rearTickMarksAvailable;
     }
 
 
     dispose(): void {
+        this.rearTickMarks.geometry.dispose();
+        this.rearTickMarks.material.dispose();
         this.rearTrailingArms.geometry.dispose();
         this.rearTrailingArms.material.dispose();
         this.rearCamberArms.geometry.dispose();

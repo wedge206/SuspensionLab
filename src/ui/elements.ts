@@ -15,6 +15,7 @@ export function getUiElements() {
     const motionRatioOutput = document.querySelector<HTMLElement>("#motion-ratio-values")!;
     const wheelRateOutput = document.querySelector<HTMLElement>("#wheel-rate-values")!;
     const scrubGeometryToggle = document.querySelector<HTMLInputElement>("#show-scrub-geometry")!;
+    const tickMarksToggle = document.querySelector<HTMLInputElement>("#show-tick-marks")!;
     const parameterInputs: Record<string, HTMLInputElement> = {};
     for (const {definition} of allProjectFields) {
         if (!definition.ui) continue;
@@ -25,7 +26,7 @@ export function getUiElements() {
     return {
         projectSelect, notice, templateDialog, templateSelect, projectNameInput, createProjectButton,
         toeTotalOutput, toeSidesOutput, camberOutput, casterOutput, scrubRadiusOutput, motionRatioOutput,
-        wheelRateOutput, scrubGeometryToggle, parameterInputs,
+        wheelRateOutput, scrubGeometryToggle, tickMarksToggle, parameterInputs,
     };
 }
 

@@ -55,25 +55,49 @@ export function solveSuspension(project: SuspensionProject) {
         hub.mainArmOuterMountStaticHeightMm, rear.leftVerticalOffsetMm, rear.rightVerticalOffsetMm,
     );
     let rearSolution: ReturnType<typeof solveRearHubMounts> | null = null;
+    let staticRearSolution: ReturnType<typeof solveRearHubMounts> | null = null;
     let rearGeometryMessage = "";
+    const solveRear = (outerMounts: [Vec3, Vec3], offsets: [number, number]) => solveRearHubMounts(
+        rearMounts, toeArmMounts, outerMounts, rear.mainArmLengthMm, rear.toeArmLengthMm,
+        hub.toeArmOuterMountHeightOffsetMm, hub.toeArmOuterMountForwardOffsetMm,
+        hub.toeArmOuterMountLateralOffsetMm, hub.mainArmOuterMountStaticHeightMm,
+        {
+            innerMounts: camberArmMounts, lengthMm: rear.camberArmLengthMm, heightMm: hub.camberArmOuterMountHeightMm,
+            forwardOffsetMm: hub.camberArmOuterMountForwardOffsetMm, lateralOffsetMm: hub.camberArmOuterMountLateralOffsetMm,
+        },
+        offsets,
+    );
     try {
-        rearSolution = solveRearHubMounts(
-            rearMounts, toeArmMounts, nominalOuterMounts, rear.mainArmLengthMm, rear.toeArmLengthMm,
-            hub.toeArmOuterMountHeightOffsetMm, hub.toeArmOuterMountForwardOffsetMm,
-            hub.toeArmOuterMountLateralOffsetMm, hub.mainArmOuterMountStaticHeightMm,
-            {
-                innerMounts: camberArmMounts, lengthMm: rear.camberArmLengthMm, heightMm: hub.camberArmOuterMountHeightMm,
-                forwardOffsetMm: hub.camberArmOuterMountForwardOffsetMm, lateralOffsetMm: hub.camberArmOuterMountLateralOffsetMm,
-            },
+        rearSolution = solveRear(
+            nominalOuterMounts,
             [rear.leftLongitudinalOffsetMm, rear.rightLongitudinalOffsetMm],
         );
     } catch (error) {
         if (!isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) throw error;
         rearGeometryMessage = error.message;
     }
+    if (rearSolution) {
+        if (rear.leftVerticalOffsetMm === 0 && rear.rightVerticalOffsetMm === 0 &&
+            rear.leftLongitudinalOffsetMm === 0 && rear.rightLongitudinalOffsetMm === 0) {
+            staticRearSolution = rearSolution;
+        } else {
+            try {
+                staticRearSolution = solveRear(rearMainArmOuterMountPoints(
+                    rearMounts, trailingArmMounts, rear.mainArmLengthMm, hub.trailingArmLengthMm,
+                    hub.mainArmOuterMountStaticHeightMm,
+                ), [0, 0]);
+            } catch (error) {
+                if (!isGeometryError(error, REAR_GEOMETRY_ERROR_CODES)) throw error;
+                rearGeometryMessage = "Rear tick marks unavailable: static rear geometry cannot be solved.";
+            }
+        }
+    }
     const camberArmOuterMounts = rearSolution && rearSolution.camberOuterMounts;
     const trailingArms = rearSolution && rearTrailingArmPoints(
         rearSolution, rearSolution.orientations, hub.trailingArmHeightMm, hub.trailingArmLateralOffsetMm, hub.trailingArmLengthMm,
+    );
+    const staticTrailingArms = staticRearSolution && rearTrailingArmPoints(
+        staticRearSolution, staticRearSolution.orientations, hub.trailingArmHeightMm, hub.trailingArmLateralOffsetMm, hub.trailingArmLengthMm,
     );
     const rackPivots = steeringRackPivotPoints(
         rack.widthMm, rack.centerlineHeightMm, rack.centerlineOffsetMm, rack.rackTravelMm,
@@ -153,6 +177,7 @@ export function solveSuspension(project: SuspensionProject) {
         .filter(Boolean).join("|");
     return {
         ground, points, rearMounts, toeArmMounts, camberArmMounts, camberArmOuterMounts, trailingArmMounts, trailingArms, rearSolution,
+        staticRearSolution, staticTrailingArms,
         rackPivots, topMounts, knucklePoints, knuckleValid, hubFaces, trueHubFaces, tireCenters, tireDiameterMm,
         tireWidthMm: tire.tireSectionWidthMm, groundAxisPoints, alignment, angleMarkers,
         strutOutOfRange,

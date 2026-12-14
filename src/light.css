@@ -512,24 +512,30 @@ h2 {
     cursor: default;
 }
 
-.virtual-geometry-toggle {
+.viewport-toggles {
     position: absolute;
     top: 12px;
     left: 12px;
     z-index: 3;
     display: flex;
-    align-items: center;
-    gap: 7px;
+    flex-direction: column;
+    gap: 8px;
     padding: 8px 10px;
     border: 1px solid #a0aec0;
     border-radius: 6px;
     background: rgba(226, 232, 240, .95);
     color: #2d3748;
     font-size: 11px;
+}
+
+.viewport-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     cursor: pointer;
 }
 
-.virtual-geometry-toggle input {
+.viewport-toggles input {
     margin: 0;
     accent-color: #4a90d9;
 }

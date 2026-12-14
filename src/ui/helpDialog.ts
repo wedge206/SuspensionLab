@@ -1,8 +1,16 @@
 export function bindHelp(
     button: Pick<HTMLButtonElement, "addEventListener">,
-    dialog: Pick<HTMLDialogElement, "showModal">,
+    dialog: Pick<HTMLDialogElement, "showModal" | "close" | "addEventListener" | "getBoundingClientRect">,
 ): void {
     button.addEventListener("click", () => dialog.showModal());
+    dialog.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.target !== event.currentTarget) return;
+        const bounds = dialog.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right ||
+            event.clientY < bounds.top || event.clientY > bounds.bottom) {
+            dialog.close();
+        }
+    });
 }
 
 const leftMouseIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7v6a7 7 0 0 0 14 0V9a7 7 0 0 0-7-7Z"/><path d="M12 2v8M5 10h14"/><path class="help-icon-highlight" d="M6 9a6 6 0 0 1 5-6v6Z"/></svg>`;
@@ -25,7 +33,7 @@ export function renderHelpDialog(): string {
         <li>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7v6a7 7 0 0 0 14 0V9a7 7 0 0 0-7-7Z"/><rect class="help-icon-highlight" x="10.5" y="4" width="3" height="5" rx="1.5"/></svg>
           <svg class="help-action-icon help-zoom-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5M7 10h6M10 7v6"/></svg>
-          <span>Scroll &mdash; Zoom in or out</span>
+          <span>Scroll Wheel &mdash; Zoom in or out</span>
         </li>
         <li>
           ${leftMouseIcon}
@@ -35,7 +43,7 @@ export function renderHelpDialog(): string {
         <li>
           <span class="help-icon-spacer" aria-hidden="true"></span>
           <span class="help-point" aria-hidden="true"></span>
-          <span>Fixed suspension points</span>
+          <span>Fixed suspension point</span>
         </li>
       </ul>
       <div class="coordinate-note"><span class="axis-icon">XYZ</span><span><strong>Ground-based dimensions</strong><small>Height is measured from the ground plane</small></span></div>

@@ -36,6 +36,10 @@ class FakeElement extends EventTarget {
     close(): void {
     }
 
+    getBoundingClientRect(): DOMRect {
+        return {x: 100, y: 100, left: 100, top: 100, right: 300, bottom: 300, width: 200, height: 200, toJSON: () => ({})};
+    }
+
     click(): void {
         this.dispatchEvent(new Event("click"));
     }
@@ -63,7 +67,7 @@ describe("UI composition", () => {
         expect(toolbar.indexOf('id="theme-select"')).toBeLessThan(toolbar.indexOf('id="reset-project"'));
     });
 
-    it("renders the help button after export and a close-only dialog with mouse controls", () => {
+    it("renders the help button after export and a dialog with mouse controls and a Close button", () => {
         const page = renderPage();
         const toolbar = renderToolbar();
         expect(toolbar).toMatch(/id="export-project"[^>]*>Export JSON<\/button>\s*<button[^>]*id="help-button"/);
@@ -75,9 +79,9 @@ describe("UI composition", () => {
         for (const instruction of [
             "Left-drag &mdash; Orbit the view",
             "Right-drag &mdash; Pan the view",
-            "Scroll &mdash; Zoom in or out",
+            "Scroll Wheel &mdash; Zoom in or out",
             "Draggable suspension point",
-            "Fixed suspension points",
+            "Fixed suspension point",
             '<strong>Ground-based dimensions</strong><small>Height is measured from the ground plane</small>',
         ]) expect(dialog).toContain(instruction);
         const sidebar = renderSidebar();
@@ -209,6 +213,29 @@ describe("UI bindings", () => {
         bindHelp(button, dialog);
         button.click();
         expect(showModal).toHaveBeenCalledOnce();
+    });
+
+    it("closes the help dialog only for left clicks outside its bounds", () => {
+        const dialog = getNode("#help-dialog");
+        const close = vi.spyOn(dialog, "close");
+        bindHelp(getNode("#help-button"), dialog);
+
+        const click = (clientX: number, clientY: number, button = 0, target?: EventTarget) => {
+            const event = Object.assign(new Event("click"), {clientX, clientY, button});
+            if (target) Object.defineProperty(event, "target", {value: target});
+            dialog.dispatchEvent(event);
+        };
+        click(99, 200);
+        click(301, 200);
+        click(200, 99);
+        click(200, 301);
+        expect(close).toHaveBeenCalledTimes(4);
+        click(100, 100);
+        click(200, 200);
+        click(300, 300);
+        click(99, 200, 2);
+        click(99, 200, 0, new EventTarget());
+        expect(close).toHaveBeenCalledTimes(4);
     });
 
     it.each([null, "dark", "", "invalid"])("defaults to dark for stored theme %s", (savedTheme) => {

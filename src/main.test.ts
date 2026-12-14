@@ -46,7 +46,7 @@ it("renders the page before binding the theme selector", async () => {
     const select = Object.assign(new EventTarget(), {value: ""});
     const lightTheme = {disabled: true};
     const helpButton = new EventTarget();
-    const helpDialog = {showModal: vi.fn()};
+    const helpDialog = Object.assign(new EventTarget(), {showModal: vi.fn()});
     const append = vi.fn();
     vi.stubGlobal("document", {
         head: {append},

@@ -47,7 +47,7 @@ describe("UI composition", () => {
         expect(page).toContain(renderToolbar());
         expect(page).toContain(renderSidebar());
         expect(page).toContain(renderAlignmentPanel());
-        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
+        for (const id of ["project-select", "template-dialog", "tab-front", "tab-rear", "tab-both", "viewport", "show-scrub-geometry", "show-tick-marks", "toe-total", "notice"]) {
             expect(page.match(new RegExp(`id="${id}"`, "g"))).toHaveLength(1);
         }
         expect(page).toMatch(/id="show-scrub-geometry"[\s\S]*id="show-tick-marks" type="checkbox" checked/);
@@ -76,7 +76,13 @@ describe("UI composition", () => {
             "Left-drag &mdash; Orbit the view",
             "Right-drag &mdash; Pan the view",
             "Scroll &mdash; Zoom in or out",
+            '<strong>Ground-based dimensions</strong><small>Height is measured from the ground plane</small>',
         ]) expect(dialog).toContain(instruction);
+        const sidebar = renderSidebar();
+        expect(sidebar).toContain("<h1>Suspension Parameters</h1>");
+        expect(sidebar).not.toContain("Hard chassis points");
+        expect(sidebar).not.toContain("Front view");
+        expect(sidebar).not.toContain("Ground-based dimensions");
         const rows = dialog.match(/<li>[\s\S]*?<\/li>/g);
         expect(rows).toHaveLength(3);
         for (const [index, icon] of ["orbit", "pan", "zoom"].entries()) {
@@ -87,6 +93,8 @@ describe("UI composition", () => {
 
     it("renders every registered control once with its label, hint and numeric attributes", () => {
         const page = renderSidebar();
+        expect(page).toContain("<h1>Suspension Parameters</h1>");
+        expect(page).toMatch(/<div class="sidebar-pinned">[\s\S]*<h1>Suspension Parameters<\/h1>[\s\S]*data-tab="front"[\s\S]*data-tab="rear"[\s\S]*data-tab="both"[\s\S]*<\/div>\s*<div class="tabs-content">/);
         const controls = allProjectFields.flatMap(({definition}) => definition.ui ? [definition.ui] : []);
         expect(new Set(controls.map(({id}) => id)).size).toBe(controls.length);
         for (const {id, label, hint, unit, min, step} of controls) {
@@ -99,8 +107,8 @@ describe("UI composition", () => {
 
     it("places trailing arm dimensions in the rear trailing arm section", () => {
         const sidebar = renderSidebar();
-        const rearHub = sidebar.split("<h2>Rear Hub</h2>")[1].split("</section>")[0];
-        const trailingArm = sidebar.split("<h2>Rear Trailing Arm</h2>")[1].split("</section>")[0];
+        const rearHub = sidebar.split("<h2>Rear Hub</h2>")[1].split("</details>")[0];
+        const trailingArm = sidebar.split("<h2>Rear Trailing Arm</h2>")[1].split("</details>")[0];
         for (const id of [
             "rear-trailing-arm-length", "rear-trailing-arm-mount-height",
             "rear-trailing-arm-mount-width", "rear-trailing-arm-mount-forward-offset", "rear-trailing-arm-lateral-offset",
@@ -109,6 +117,23 @@ describe("UI composition", () => {
             expect(rearHub).not.toContain(`id="${id}"`);
             expect(trailingArm).toContain(`id="${id}"`);
         }
+    });
+
+    it("renders every configuration section as an initially expanded collapsible section", () => {
+        const sidebar = renderSidebar();
+        const sections = sidebar.match(/<details class="build-sequence" open>[\s\S]*?<\/details>/g);
+        expect(sections).toHaveLength(9);
+        for (const section of sections!) {
+            const heading = section.match(/<summary class="geometry-heading">[\s\S]*?<\/summary>/)?.[0];
+            expect(heading).toMatch(/<summary class="geometry-heading"><h2>.+<\/h2><\/summary>/);
+            expect(heading).not.toContain("<span>");
+        }
+        const frontPane = sidebar.split('id="tab-front"')[1].split("</div>")[0];
+        const rearPane = sidebar.split('id="tab-rear"')[1].split("</div>")[0];
+        const bothPane = sidebar.split('id="tab-both"')[1].split("</div>")[0];
+        expect(frontPane).not.toContain("<h2>Wheel &amp; Tire</h2>");
+        expect(rearPane).not.toContain("<h2>Wheel &amp; Tire</h2>");
+        expect(bothPane).toContain("<h2>Wheel &amp; Tire</h2>");
     });
 
 

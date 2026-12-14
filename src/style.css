@@ -251,11 +251,13 @@ select {
 }
 
 .sidebar {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 68px);
     padding: 24px 22px 18px;
     border-right: 1px solid #293235;
     background: #151b1e;
-    overflow-y: auto;
-    max-height: calc(100vh - 68px);
+    overflow: hidden;
 }
 
 .section-heading, .geometry-heading {
@@ -342,12 +344,40 @@ h2 {
     margin: 0 0 12px;
 }
 
+.build-sequence > summary {
+    padding: 9px 10px;
+    border-radius: 5px;
+    background: #293936;
+    color: #dcebe3;
+    cursor: pointer;
+    list-style: none;
+}
+
+.build-sequence > summary::-webkit-details-marker {
+    display: none;
+}
+
+.build-sequence > summary::after {
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    content: "";
+    transform: rotate(-45deg);
+    transition: transform .15s ease;
+}
+
+.build-sequence[open] > summary::after {
+    transform: rotate(45deg);
+}
+
 .geometry-heading span {
     color: #84918e;
     font-size: 10px;
 }
 
 .build-sequence {
+    min-width: 0;
     padding-top: 15px;
     border-top: 1px solid #303a3d;
 }
@@ -364,6 +394,11 @@ h2 {
 
 .dimension-field > span:first-child strong, .dimension-field > span:first-child small {
     display: block;
+}
+
+.dimension-field > span:first-child {
+    flex: 1;
+    min-width: 0;
 }
 
 .dimension-field > span:first-child strong {
@@ -424,8 +459,31 @@ h2 {
     line-height: 1.6;
 }
 
-.tabs-container {
+.sidebar-pinned {
+    margin: -24px -22px 0;
+    padding: 24px 22px 0;
+    background: #151b1e;
+}
+
+.sidebar-pinned .tabs-header {
     margin-top: 20px;
+}
+
+.tabs-content {
+    flex: 1;
+    min-height: 0;
+    margin-top: 0;
+    margin-right: -22px;
+    overflow: hidden;
+}
+
+.tab-pane {
+    display: none;
+    height: 100%;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    padding-right: 10px;
+    scrollbar-gutter: stable;
 }
 
 .tabs-header {
@@ -458,10 +516,6 @@ h2 {
 
 .tabs-content {
     margin-top: 0;
-}
-
-.tab-pane {
-    display: none;
 }
 
 .tab-pane.active {
@@ -665,6 +719,10 @@ h2 {
         padding-left: 17px;
     }
 
+    .tabs-content {
+        margin-right: -17px;
+    }
+
     .topbar {
         gap: 14px;
         padding: 0 17px;
@@ -723,9 +781,27 @@ h2 {
     }
 
     .sidebar {
+        display: block;
+        height: auto;
         max-height: none;
+        overflow: visible;
         border-right: 0;
         border-bottom: 1px solid #293235;
+    }
+
+    .sidebar-pinned {
+        position: static;
+    }
+
+    .tabs-content {
+        overflow: visible;
+        margin-right: 0;
+    }
+
+    .tab-pane {
+        height: auto;
+        overflow: visible;
+        padding-right: 0;
     }
 
     .analysis-area {

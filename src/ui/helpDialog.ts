@@ -26,6 +26,7 @@ export function renderHelpDialog(): string {
           <span>Scroll &mdash; Zoom in or out</span>
         </li>
       </ul>
+      <div class="coordinate-note"><span class="axis-icon">XYZ</span><span><strong>Ground-based dimensions</strong><small>Height is measured from the ground plane</small></span></div>
       <div class="template-dialog-actions">
         <button class="button button-primary" type="submit">Close</button>
       </div>

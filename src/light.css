@@ -172,6 +172,10 @@ select {
     margin: 0;
 }
 
+.help-dialog h2 {
+    font-size: 20px;
+}
+
 .template-dialog label {
     color: #4a5568;
     font-size: 12px;
@@ -242,6 +246,30 @@ select {
 .help-controls .help-action-icon {
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+
+.help-icon-spacer,
+.help-point {
+    width: 36px;
+    height: 36px;
+    flex: none;
+}
+
+.help-point {
+    display: grid;
+    place-items: center;
+}
+
+.help-point-draggable {
+    background: radial-gradient(circle, rgba(231, 120, 88, .7) 20%, rgba(231, 120, 88, .45) 35%, transparent 65%);
+}
+
+.help-point::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 25%, #ffd2bc, #e77858 48%, #873e2c);
 }
 
 .workspace {

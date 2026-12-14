@@ -76,6 +76,8 @@ describe("UI composition", () => {
             "Left-drag &mdash; Orbit the view",
             "Right-drag &mdash; Pan the view",
             "Scroll &mdash; Zoom in or out",
+            "Draggable suspension point",
+            "Fixed suspension points",
             '<strong>Ground-based dimensions</strong><small>Height is measured from the ground plane</small>',
         ]) expect(dialog).toContain(instruction);
         const sidebar = renderSidebar();
@@ -84,13 +86,17 @@ describe("UI composition", () => {
         expect(sidebar).not.toContain("Front view");
         expect(sidebar).not.toContain("Ground-based dimensions");
         const rows = dialog.match(/<li>[\s\S]*?<\/li>/g);
-        expect(rows).toHaveLength(3);
+        expect(rows).toHaveLength(5);
         for (const [index, icon] of ["orbit", "pan", "zoom"].entries()) {
             expect(rows![index].match(/<svg\b/g)).toHaveLength(2);
             expect(rows![index]).toContain(`help-${icon}-icon`);
         }
         expect(rows![0]).toContain('transform="rotate(90 12 12)"');
         expect(rows![2]).toContain('M7 10h6M10 7v6');
+        expect(rows![3].match(/<svg[\s\S]*?<\/svg>/)?.[0]).toBe(rows![0].match(/<svg[\s\S]*?<\/svg>/)?.[0]);
+        expect(rows![3]).toContain('class="help-point help-point-draggable" aria-hidden="true"');
+        expect(rows![4]).not.toContain("<svg");
+        expect(rows![4]).toContain('class="help-point" aria-hidden="true"');
     });
 
     it("renders every registered control once with its label, hint and numeric attributes", () => {

@@ -14,6 +14,27 @@ const GROUND_COMPASS_PLANE_WIDTH_MM = 560;
 const GROUND_COMPASS_TIP_X_PX = 500;
 const GROUND_COMPASS_LENGTH_SCALE = 0.75;
 const REAR_TICK_LENGTH_MM = 70;
+const DRAG_GLOW_TEXTURE_SIZE = 64;
+
+function createDragGlowTexture(): THREE.DataTexture {
+    const size = DRAG_GLOW_TEXTURE_SIZE;
+    const pixels = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const distance = Math.hypot((x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1);
+            const fade = Math.max(0, Math.min(1, (0.85 - distance) / 0.45));
+            const alpha = fade * fade * (3 - 2 * fade);
+            const offset = (y * size + x) * 4;
+            pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
+            pixels[offset + 3] = Math.round(alpha * 255);
+        }
+    }
+    const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+}
 
 // Each arm's outer end is fixed to the hub and its inner end is a free joint, so the arm spins about
 // its own axis by the hub's rotation component along that axis (relative to the static pose).
@@ -242,6 +263,8 @@ export class SceneGeometryBuilder {
     rearTickMarksAvailable = false;
     rearWheelsAvailable = false;
     groundGeometry!: GroundSceneGeometry;
+    private readonly dragGlowTexture = createDragGlowTexture();
+    private readonly dragGlows: THREE.Sprite[] = [];
 
     get frame() {
         return this.groundGeometry.frame;
@@ -572,6 +595,20 @@ export class SceneGeometryBuilder {
         this.geometryStatus.className = "geometry-status";
         this.geometryStatus.setAttribute("role", "status");
         this.geometryStatus.hidden = true;
+        for (const point of [...this.ballJoints, ...this.steeringRackPivots, ...this.rearMainArmOuterMounts]) {
+            const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: this.dragGlowTexture,
+                color: point.material.color,
+                transparent: true,
+                opacity: 0.7,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                toneMapped: false,
+            }));
+            glow.scale.set(140, 140, 1);
+            point.add(glow);
+            this.dragGlows.push(glow);
+        }
     }
 
     initialize(ground: GroundStations): void {
@@ -942,6 +979,8 @@ export class SceneGeometryBuilder {
     }
 
     dispose(): void {
+        for (const glow of this.dragGlows) glow.material.dispose();
+        this.dragGlowTexture.dispose();
         for (const object of [
             ...this.rearHubCircles, this.rearHubConstructionLines, ...this.rearTireTreads, ...this.rearTireGroundOutlines,
         ]) {
